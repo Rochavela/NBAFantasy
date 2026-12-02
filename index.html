@@ -345,13 +345,15 @@ function unmatched(list){ const u = list.filter(n => !pidOf(n)); return u.length
 const flagStr = g => [...g.ctx.flags.filter(f=>f!=="@"), g.as.score>=2 ? "✨" : g.as.score<=-2 ? "☁️" : ""].filter(Boolean).join(" · ");
 
 function viewMatch(){
-  if (!S.mine.length) return `<div class="card">Add your roster in <b>Settings</b> first (paste your Yahoo matchup page).</div>`;
+  if (!S.mine.length) return `<div class="card">Add your roster in <b>Settings</b> first.</div>`;
   const me = S.mine.map(forecastPlayer), op = S.opp.map(forecastPlayer);
   const cats = S.mode !== "points";
   let html = "";
   if (!cats) {
     const a = weekPoints(me, false), b = weekPoints(op, false);
-    const cur = S.score || {me:0, opp:0};
+    const wtd = list => list.reduce((acc,pl) => { const p = pl.pid && D.logs[pl.pid]; if (!p) return acc;
+      return acc + p.g.filter(r => r[1] >= WEEK_START).reduce((x,r) => { const st = {}; STATS.forEach(k => st[k] = r[K[k]]); return x + fp(st); }, 0); }, 0);
+    const cur = {me: S.score?.me ?? wtd(me), opp: S.score?.opp ?? wtd(op)};
     const fa = cur.me + a.total, fb = cur.opp + b.total;
     let astroLine = "";
     if (S.t.astro && ASTRO) { const aa = weekPoints(me,true), bb = weekPoints(op,true);
@@ -361,9 +363,9 @@ function viewMatch(){
       <div class="small mute">now ${fmt(cur.me)} + ${fmt(a.total)} from ${a.games} games left</div></div>
       <div><div class="mute small">Opponent — forecast final</div><div class="big">${fmt(fb)}</div>
       <div class="small mute">now ${fmt(cur.opp)} + ${fmt(b.total)} from ${b.games} games left</div></div>
-      <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "–"}</div>
+      <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "type it in Settings"}</div>
       <div class="small mute">benchmark to beat</div></div></div>
-      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. Score and Yahoo projection come from your last paste${S.score?"":" (none yet)"}.</p></div>`;
+      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. ${S.score ? "Current score is the one you typed in Settings." : "Current score is added up from box scores (assumes everyone who played was started); type Yahoo's exact score in Settings if you want it precise."}</p></div>`;
   } else {
     const list = S.mode === "cat7" ? CATS7 : CATS9;
     const a = weekCats(me, S.t.astro && ASTRO), b = weekCats(op, S.t.astro && ASTRO);
@@ -509,14 +511,19 @@ function viewSet(){
     <label><input type="radio" name="mode" value="cat7" ${S.mode==="cat7"?"checked":""}> Categories (7-cat: no FT%, no TO)</label>
     <div ${S.mode!=="points"?'style="display:none"':""}><p class="small mute">Points per stat:</p>${w}</div>
     <p><label>Starting slots per day <input type="number" id="slots" min="1" max="15" style="width:60px" value="${S.slots}"></label></p></div>
-  <div class="card"><h2>2 · Paste your Yahoo matchup</h2>
-    <p class="small mute">On Yahoo, open your matchup page, select all, copy, and paste here. Your team should be on the left. This fills both rosters and the current score. Do this whenever you make moves or want a fresh score.</p>
-    <textarea id="paste" placeholder="Paste the whole matchup page here"></textarea>
-    <p><button class="act" id="parse">Read paste</button> <span id="parsemsg" class="small"></span></p></div>
-  <div class="card"><h2>…or edit rosters by hand</h2><div class="grid">
-    <div><div class="small mute">My players (one per line)</div><textarea id="mine">${esc(S.mine.join("\n"))}</textarea></div>
-    <div><div class="small mute">Opponent (one per line)</div><textarea id="opp">${esc(S.opp.join("\n"))}</textarea></div></div>
-    <p><button class="act" id="saveR">Save rosters</button></p></div>
+  <div class="card"><h2>2 · Rosters</h2>
+    <p class="small mute">Start typing a name and pick it from the list. Only real NBA players can be added, so there's nothing to misread. Update it when you or your opponent make a move.</p>
+    <datalist id="allp">${Object.values(D.logs).map(p=>p.n).sort().map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="grid">${["mine","opp"].map(side => `<div><div class="small mute">${side==="mine"?"My team":"Opponent this week"} (${S[side].length})</div>
+      <p><input list="allp" id="add-${side}" placeholder="Add player…" style="width:70%"> <button class="act" data-add="${side}">Add</button></p>
+      ${S[side].map((n,i) => `<div class="small" style="padding:3px 0">${esc(n)} ${pidOf(n)?"":'<span class="tag">not found</span>'} <a href="#" data-rm="${side}:${i}" style="color:var(--down)">✕</a></div>`).join("")}
+      ${side==="opp"&&S.opp.length?`<p><button class="ghost" data-clear="opp">Clear opponent (new week)</button></p>`:""}</div>`).join("")}</div></div>
+  <div class="card"><h2>Score (optional)</h2>
+    <p class="small mute">Courtside adds up this week's points from box scores on its own, assuming everyone who played was started. For the exact number, type Yahoo's current score here; clear it at the start of each week.</p>
+    <label>Me <input type="number" step="0.01" id="sc-me" style="width:100px" value="${S.score?.me ?? ""}"></label>
+    <label>Opponent <input type="number" step="0.01" id="sc-opp" style="width:100px" value="${S.score?.opp ?? ""}"></label>
+    <label>Yahoo proj me <input type="number" step="0.01" id="yp-me" style="width:100px" value="${S.yproj?.me ?? ""}"></label>
+    <label>Yahoo proj opp <input type="number" step="0.01" id="yp-opp" style="width:100px" value="${S.yproj?.opp ?? ""}"></label></div>
   <div class="card"><h2>3 · Extras</h2>
     <label><input type="checkbox" data-t="weather" ${S.t.weather?"checked":""}> Storm-on-travel-day flag</label>
     <label><input type="checkbox" data-t="milwaukee" ${S.t.milwaukee?"checked":""}> "Snowed in, nothing else to do" home bonus (+1%)</label>
@@ -534,18 +541,17 @@ function bindSet(){
   document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; persist();
     if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
   document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
-  const pa = document.getElementById("paste");
-  pa.addEventListener("paste", e => { PASTE_HTML = e.clipboardData ? e.clipboardData.getData("text/html") : ""; });
-  pa.addEventListener("input", () => { if (!pa.value) PASTE_HTML = ""; });
-  document.getElementById("parse").onclick = () => {
-    const r = parseYahoo(pa.value, PASTE_HTML); const msg = document.getElementById("parsemsg");
-    if (!r.mine.length) { msg.innerHTML = '<span class="down">Couldn\'t find players. Make sure you copied the whole matchup page.</span>'; return; }
-    S.mine = r.mine; S.opp = r.opp; if (r.score) S.score = r.score; if (r.yproj) S.yproj = r.yproj; persist();
-    msg.innerHTML = `<span class="up">Got ${r.mine.length} of yours, ${r.opp.length} of theirs${r.score?`, score ${r.score.me}–${r.score.opp}`:""}.</span>`;
-    document.getElementById("mine").value = S.mine.join("\n"); document.getElementById("opp").value = S.opp.join("\n");
-  };
-  document.getElementById("saveR").onclick = () => { const g = id => document.getElementById(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
-    S.mine = g("mine"); S.opp = g("opp"); persist(); document.getElementById("parsemsg").textContent = ""; alert("Saved."); };
+  const addP = side => { const inp = document.getElementById("add-"+side); const pid = pidOf(inp.value);
+    if (!pid) { inp.style.borderColor = "var(--down)"; return; }
+    const n = D.logs[pid].n; if (!S[side].some(x => pidOf(x) === pid)) S[side].push(n); persist(); render(); };
+  document.querySelectorAll("[data-add]").forEach(bt => bt.onclick = () => addP(bt.dataset.add));
+  document.querySelectorAll("[id^=add-]").forEach(inp => inp.onkeydown = e => { if (e.key === "Enter") addP(inp.id.slice(4)); });
+  document.querySelectorAll("[data-rm]").forEach(x => x.onclick = e => { e.preventDefault(); const [side,i] = x.dataset.rm.split(":"); S[side].splice(+i,1); persist(); render(); });
+  document.querySelectorAll("[data-clear]").forEach(x => x.onclick = () => { S.opp = []; S.score = null; S.yproj = null; persist(); render(); });
+  const num = id => { const v = document.getElementById(id).value; return v === "" ? null : parseFloat(v); };
+  ["sc-me","sc-opp","yp-me","yp-opp"].forEach(id => document.getElementById(id).onchange = () => {
+    const a = num("sc-me"), b = num("sc-opp"), c = num("yp-me"), d = num("yp-opp");
+    S.score = (a!=null||b!=null) ? {me:a, opp:b} : null; S.yproj = (c!=null||d!=null) ? {me:c, opp:d} : null; persist(); });
   document.getElementById("exp").onclick = () => { const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); a.download = "courtside-settings.json"; a.click(); };
   document.getElementById("imp").onchange = async e => { try { const o = JSON.parse(await e.target.files[0].text()); S = Object.assign({...DEFAULTS}, o); persist(); render(); } catch { alert("That file didn't look right."); } };
