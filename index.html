@@ -273,22 +273,62 @@ function catLean(c, a, b){
 }
 
 // ---------- Yahoo paste parser ----------
-function parseYahoo(text){
-  const lines = text.split(/\r?\n/).map(l => l.trim());
+let PASTE_HTML = "";
+function nameFromToken(tok){
+  const t = norm(tok.replace(/^\[/, "").replace(/\]\(.*$/, "")); if (!t) return null;
+  let best = null;
+  for (const k in NAME) if ((t === k || t.startsWith(k + " ")) && (!best || k.length > best.length)) best = k;
+  return best ? D.logs[NAME[best]].n : null;
+}
+function splitRows(tokens){ // tokens: {k:"p"|"e"|"pos", v}
   const mine = [], opp = []; let state = "left";
-  const re = /^\[([^\]]+)\]\(https?:\/\/sports\.yahoo\.com\/nba\/players\/\d+\)/;
-  for (const l of lines) {
-    const m = l.match(re);
-    if (m) { if (state === "left") { mine.push(m[1]); state = "pos"; } else if (state === "after") { opp.push(m[1]); state = "left"; } continue; }
-    if (l === "(Empty)") { state = state === "left" ? "pos" : state === "after" ? "left" : state; continue; }
-    if (POS_LABELS.has(l) && state === "pos") state = "after";
+  for (const t of tokens) {
+    if (t.k === "pos") { if (state === "pos") state = "after"; continue; }
+    if (state === "left") { if (t.k === "p") mine.push(t.v); state = "pos"; }
+    else if (state === "after") { if (t.k === "p") opp.push(t.v); state = "left"; }
   }
+  return {mine, opp};
+}
+function rowsFromHtml(html){
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const mine = [], opp = [];
+  for (const tr of doc.querySelectorAll("tr")) {
+    const toks = [];
+    for (const cell of tr.children) {
+      const a = [...cell.querySelectorAll("a")].find(a => /\/nba\/players\/\d+\/?$/.test(a.getAttribute("href")||"") && a.textContent.trim());
+      const txt = cell.textContent.trim();
+      if (a) toks.push({k:"p", v:a.textContent.trim()});
+      else if (POS_LABELS.has(txt)) toks.push({k:"pos"});
+      else if (/^\(Empty\)/.test(txt)) toks.push({k:"e"});
+    }
+    const pi = toks.findIndex(t => t.k === "pos"); if (pi < 0) continue;
+    const L = toks.slice(0, pi).find(t => t.k !== "pos"), R = toks.slice(pi+1).find(t => t.k !== "pos");
+    if (L && L.k === "p") mine.push(L.v); if (R && R.k === "p") opp.push(R.v);
+  }
+  return {mine, opp};
+}
+function parseYahoo(text, html){
+  let r = {mine:[], opp:[]};
+  if (html) { try { r = rowsFromHtml(html); } catch {} }
+  if (!r.mine.length) {
+    const toks = [];
+    for (const raw of text.split(/\r?\n|\t/)) {
+      const l = raw.trim(); if (!l) continue;
+      if (POS_LABELS.has(l)) { toks.push({k:"pos"}); continue; }
+      if (/^\(Empty\)/.test(l)) { toks.push({k:"e"}); continue; }
+      const m = l.match(/^\[([^\]]+)\]\(https?:\/\/sports\.yahoo\.com\/nba\/players\/\d+\)/);
+      const n = m ? m[1] : nameFromToken(l);
+      if (n) toks.push({k:"p", v:n});
+    }
+    r = splitRows(toks);
+  }
+  const flat = text.replace(/\t/g, "\n").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   let score = null, yproj = null;
-  const cm = lines.indexOf("Compare Managers");
-  if (cm >= 0) { const nums = lines.slice(cm+1, cm+6).map(l => parseFloat(l)).filter(x => !isNaN(x)); if (nums.length >= 2) score = {me:nums[0], opp:nums[1]}; }
-  const lp = lines.find(l => /Live Proj/.test(l));
-  if (lp) { const n = lp.split(/\s+/).map(parseFloat).filter(x => !isNaN(x)); if (n.length >= 2) yproj = {me:n[0], opp:n[1]}; }
-  return {mine, opp, score, yproj};
+  const cm = flat.findIndex(l => /Compare Managers/i.test(l));
+  if (cm >= 0) { const nums = flat.slice(cm+1, cm+8).flatMap(l => l.split(/\s+/)).filter(x => /^\d+\.\d+$/.test(x)).map(Number); if (nums.length >= 2) score = {me:nums[0], opp:nums[1]}; }
+  const li = flat.findIndex(l => /Live Proj/i.test(l));
+  if (li >= 0) { const nums = flat.slice(Math.max(0,li-1), li+2).join(" ").split(/\s+/).filter(x => /^\d+\.\d+$/.test(x)).map(Number); if (nums.length >= 2) yproj = {me:nums[0], opp:nums[nums.length-1]}; }
+  return {...r, score, yproj};
 }
 
 // ---------- views ----------
@@ -494,8 +534,11 @@ function bindSet(){
   document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; persist();
     if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
   document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
+  const pa = document.getElementById("paste");
+  pa.addEventListener("paste", e => { PASTE_HTML = e.clipboardData ? e.clipboardData.getData("text/html") : ""; });
+  pa.addEventListener("input", () => { if (!pa.value) PASTE_HTML = ""; });
   document.getElementById("parse").onclick = () => {
-    const r = parseYahoo(document.getElementById("paste").value); const msg = document.getElementById("parsemsg");
+    const r = parseYahoo(pa.value, PASTE_HTML); const msg = document.getElementById("parsemsg");
     if (!r.mine.length) { msg.innerHTML = '<span class="down">Couldn\'t find players. Make sure you copied the whole matchup page.</span>'; return; }
     S.mine = r.mine; S.opp = r.opp; if (r.score) S.score = r.score; if (r.yproj) S.yproj = r.yproj; persist();
     msg.innerHTML = `<span class="up">Got ${r.mine.length} of yours, ${r.opp.length} of theirs${r.score?`, score ${r.score.me}–${r.score.opp}`:""}.</span>`;
