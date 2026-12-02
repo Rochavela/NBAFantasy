@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Courtside</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--ink:#e8eaf0;--mute:#8b93a7;--up:#3fb950;--down:#f85149;--warn:#d29922;--acc:#7aa2f7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px}
+h1{font-size:17px;margin:0 0 6px}nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:var(--card);color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+nav button.on{color:var(--ink);border-color:var(--acc)}
+main{padding:14px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}.mute{color:var(--mute)}.small{font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:12px}td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:#262b36;color:var(--mute);margin-left:4px}
+.tag.out{background:#3d1a1a;color:#ff9b95}.tag.q{background:#3a2f14;color:#f0c36b}.tag.fun{background:#2a2140;color:#c4a7ff}
+.big{font-size:26px;font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+input,select,textarea{background:#0b0d11;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+textarea{width:100%;min-height:110px}button.act{background:var(--acc);color:#0b0d11;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc);border-radius:8px;padding:6px 10px;cursor:pointer}
+label{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
+a{color:var(--acc)}.link{cursor:pointer;color:var(--ink);text-decoration:underline dotted var(--mute)}
+.bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}
+.win{color:var(--up)}.loss{color:var(--down)}.toss{color:var(--warn)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏀 Courtside <span id="upd" class="mute small"></span></h1>
+  <nav id="nav"></nav>
+</header>
+<main id="main"><div class="card">Loading data…</div></main>
+
+<script>
+"use strict";
+// ---------- constants ----------
+const K = {pts:6,reb:7,ast:8,stl:9,blk:10,to:11,fgm:12,fga:13,ftm:14,fta:15,tpm:16};
+const STATS = Object.keys(K);
+const DEF_W = {pts:1,reb:1.2,ast:1.5,stl:3,blk:3,to:-1,fgm:0,fga:0,ftm:0,fta:0,tpm:0};
+const CATS9 = ["fg%","ft%","tpm","pts","reb","ast","stl","blk","to"];
+const CATS7 = ["fg%","tpm","pts","reb","ast","stl","blk"];
+const CAT_LABEL = {"fg%":"FG%","ft%":"FT%",tpm:"3PM",pts:"PTS",reb:"REB",ast:"AST",stl:"STL",blk:"BLK",to:"TO"};
+const POS_LABELS = new Set(["PG","SG","G","SF","PF","F","C","Util","BN","IL","IL+","--"]);
+const STORE = "courtside.v1";
+
+// ---------- settings (stored only in this browser) ----------
+const DEFAULTS = {mode:"points", w:{...DEF_W}, slots:10, mine:[], opp:[], score:null, yproj:null,
+  t:{weather:true, milwaukee:false, astro:false}};
+let S;
+try { S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORE) || "{}")); }
+catch { S = {...DEFAULTS}; }
+S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t);
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+
+// ---------- data ----------
+let D = {}; const NAME = {}; let LEAGUE_RATE = null;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase()
+  .replace(/ı/g,"i").replace(/[.'’`]/g,"").replace(/\b(jr|sr|ii|iii|iv)\b/g,"").replace(/[^a-z]+/g," ").trim();
+const keyOf = d => `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;
+const dateOf = k => new Date(+k.slice(0,4), +k.slice(4,6)-1, +k.slice(6,8));
+const addDays = (k,n) => { const d = dateOf(k); d.setDate(d.getDate()+n); return keyOf(d); };
+const dayDiff = (a,b) => Math.round((dateOf(b)-dateOf(a))/864e5);
+const TODAY = keyOf(new Date());
+const WEEK_END = (() => { const d = new Date(); const dow = (d.getDay()+6)%7; d.setDate(d.getDate()+6-dow); return keyOf(d); })();
+const WEEK_START = addDays(WEEK_END, -6);
+const fmt = (x,d=1) => (x==null||isNaN(x)) ? "–" : Number(x).toFixed(d);
+
+async function loadData(){
+  const bust = "?t=" + Math.floor(Date.now()/6e5);
+  const names = ["meta","games","logs","injuries","news","bio","career","weather","arenas"];
+  const res = await Promise.all(names.map(n => fetch(`data/${n}.json${bust}`).then(r => r.ok ? r.json() : null).catch(() => null)));
+  names.forEach((n,i) => D[n] = res[i] || (n==="news"||n==="injuries" ? [] : {}));
+  for (const [pid,p] of Object.entries(D.logs)) {
+    const k = norm(p.n); if (!NAME[k] || D.logs[NAME[k]].g.length < p.g.length) NAME[k] = pid;
+  }
+  // league per-minute baseline (for regressing small samples)
+  const tot = {min:0}; STATS.forEach(s => tot[s]=0);
+  for (const p of Object.values(D.logs)) for (const r of p.g) { tot.min += r[5]; STATS.forEach(s => tot[s] += r[K[s]]); }
+  LEAGUE_RATE = {}; STATS.forEach(s => LEAGUE_RATE[s] = tot.min ? tot[s]/tot.min : 0);
+  // team schedule index
+  D.teamGames = {};
+  for (const [gid,g] of Object.entries(D.games)) for (const t of [g.h,g.a]) (D.teamGames[t] ||= []).push({gid, ...g});
+  for (const t in D.teamGames) D.teamGames[t].sort((a,b) => a.sd.localeCompare(b.sd));
+}
+
+// ---------- model ----------
+const pidOf = name => NAME[norm(name)];
+const fp = st => STATS.reduce((a,s) => a + (S.w[s]||0)*(st[s]||0), 0);
+
+// weighted projection from game rows (only rows before asOf if given)
+function project(rows, asOf){
+  const use = asOf ? rows.filter(r => r[1] < asOf) : rows;
+  if (!use.length) return null;
+  const ref = asOf || TODAY;
+  let wm=0, wsum=0, rm=0; const acc = {}; STATS.forEach(s => acc[s]=0);
+  for (const r of use) {
+    const age = Math.max(0, dayDiff(r[1], ref));
+    const wr = Math.exp(-age/15), wmn = Math.exp(-age/8);
+    rm += wr*r[5]; STATS.forEach(s => acc[s] += wr*r[K[s]]);
+    wm += wmn*r[5]; wsum += wmn;
+  }
+  const mins = wm/wsum, realMin = use.reduce((a,r)=>a+r[5],0);
+  const k = Math.min(1, realMin/250); // regress small samples toward league rates
+  const rate = {}; STATS.forEach(s => rate[s] = k*(acc[s]/rm) + (1-k)*LEAGUE_RATE[s]);
+  const perGame = {}; STATS.forEach(s => perGame[s] = rate[s]*mins);
+  return {mins, rate, perGame, fpg: fp(perGame), n: use.length};
+}
+
+function windowAvg(rows, days){
+  const use = days ? rows.filter(r => dayDiff(r[1], TODAY) < days) : rows;
+  if (!use.length) return null;
+  const o = {n:use.length, min: use.reduce((a,r)=>a+r[5],0)/use.length};
+  STATS.forEach(s => o[s] = use.reduce((a,r)=>a+r[K[s]],0)/use.length);
+  o.fp = fp(o); o.fpm = o.min ? o.fp/o.min : 0;
+  o["fg%"] = o.fga ? o.fgm/o.fga : null; o["ft%"] = o.fta ? o.ftm/o.fta : null;
+  return o;
+}
+const arrow = (a,b,th=0.08) => (a==null||b==null||!b) ? "" : a > b*(1+th) ? '<span class="up">▲</span>' : a < b*(1-th) ? '<span class="down">▼</span>' : '<span class="mute">●</span>';
+
+// injuries
+function injuryOf(name){ const n = norm(name); return (D.injuries||[]).find(i => norm(i.n) === n); }
+function healthFactor(inj, dayKey){
+  if (!inj) return 1;
+  const s = (inj.s||"").toLowerCase(), f = (inj.f||"").toUpperCase();
+  if (s.includes("susp")) return 0;
+  if (s === "out" || f === "OUT" || f === "OFS") {
+    if (inj.r) { const rk = inj.r.replace(/-/g,""); return dayKey < rk ? 0 : 0.6; }
+    return f === "OFS" ? 0 : 0.1;
+  }
+  if (s.includes("doubt")) return 0.25;
+  if (s.includes("quest")) return 0.6;
+  if (s.includes("prob")) return 0.9;
+  if (s.includes("day") || f === "GTD") return 0.75;
+  return 0.9;
+}
+function injTag(inj){
+  if (!inj) return "";
+  const out = (inj.s||"").toLowerCase()==="out";
+  return `<span class="tag ${out?"out":"q"}" title="${esc(inj.c)}">${esc(inj.f || inj.s)}</span>`;
+}
+
+// schedule / travel / weather
+const haversine = (a,b) => { const R=6371, r=Math.PI/180, dLa=(b[0]-a[0])*r, dLo=(b[1]-a[1])*r;
+  const x = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(x)); };
+function stormAt(team, dayKey){
+  const w = D.weather[team]; if (!w) return false;
+  const i = w.d.indexOf(`${dayKey.slice(0,4)}-${dayKey.slice(4,6)}-${dayKey.slice(6,8)}`); if (i<0) return false;
+  return (w.s[i]||0) >= 5 || [65,67,75,82,86,95,96,99].includes(w.c[i]);
+}
+function gameContext(team, g){
+  const list = D.teamGames[team] || []; const idx = list.findIndex(x => x.gid === g.gid);
+  const prev = idx > 0 ? list[idx-1] : null;
+  const flags = []; let f = 1;
+  const city = g.h; const home = g.h === team;
+  if (prev && dayDiff(prev.sd, g.sd) === 1) { flags.push("B2B"); f *= 0.96; }
+  const inSix = list.filter(x => { const d = dayDiff(x.sd, g.sd); return d >= 0 && d < 6; }).length;
+  if (inSix >= 4) { flags.push("4in6"); f *= 0.98; }
+  if (prev && D.arenas[prev.h] && D.arenas[city]) {
+    const km = haversine(D.arenas[prev.h], D.arenas[city]); const tz = Math.abs(D.arenas[prev.h][2]-D.arenas[city][2]);
+    if (km > 1500 && dayDiff(prev.sd, g.sd) <= 1) { flags.push("long trip"); f *= 0.98; }
+    if (tz >= 2) { flags.push(`${tz}h TZ`); f *= 0.99; }
+    if (S.t.weather && prev.h !== city && (stormAt(city, g.sd) || stormAt(city, addDays(g.sd,-1)))) { flags.push("storm travel"); f *= 0.99; }
+  }
+  if (S.t.milwaukee && home && stormAt(city, g.sd)) { flags.push("snowed-in home"); f *= 1.01; }
+  if (!home) flags.push("@");
+  return {f, flags, opp: home ? g.a : g.h, home};
+}
+
+// minutes ripple from injured teammates
+function ripple(pid, team){
+  const me = D.logs[pid]; if (!me) return {add:0, notes:[]};
+  const done = (D.teamGames[team]||[]).filter(g => g.st === "post" && g.box);
+  const myRows = Object.fromEntries(me.g.filter(r => r[2]===team).map(r => [r[0], r]));
+  const last5 = done.slice(-5).map(g => g.gid);
+  let add = 0; const notes = [];
+  for (const inj of (D.injuries||[])) {
+    if (inj.t !== team || (inj.s||"").toLowerCase() !== "out") continue;
+    const q = pidOf(inj.n); if (!q || q === pid) continue;
+    const qGames = new Set(D.logs[q].g.filter(r => r[2]===team).map(r => r[0]));
+    if (!last5.some(g => qGames.has(g))) continue; // long-term absence already baked in
+    const w = [], wo = [];
+    for (const g of done) { const r = myRows[g.gid]; if (!r) continue; (qGames.has(g.gid) ? w : wo).push(r[5]); }
+    if (w.length >= 3 && wo.length >= 2) {
+      const diff = wo.reduce((a,b)=>a+b,0)/wo.length - w.reduce((a,b)=>a+b,0)/w.length;
+      if (Math.abs(diff) >= 2) { const a = Math.max(-4, Math.min(6, diff*0.5)); add += a;
+        notes.push(`${inj.n} out: ${diff>0?"+":""}${fmt(diff)} min when he sits (${wo.length}g)`); }
+    }
+  }
+  return {add: Math.max(-6, Math.min(8, add)), notes};
+}
+
+// ---------- astrology (for fun; optional) ----------
+let ASTRO = null; const TRANSIT = {}, NATAL = {};
+async function loadAstro(){
+  if (ASTRO) return ASTRO;
+  await new Promise((ok, bad) => { const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  ASTRO = window.Astronomy; return ASTRO;
+}
+const lon = (body, date) => ASTRO.Ecliptic(ASTRO.GeoVector(body, date, true)).elon;
+function transits(dayKey){
+  if (TRANSIT[dayKey]) return TRANSIT[dayKey];
+  const d = dateOf(dayKey); d.setHours(20);
+  const B = ASTRO.Body;
+  return TRANSIT[dayKey] = {Sun:lon(B.Sun,d), Moon:lon(B.Moon,d), Venus:lon(B.Venus,d), Jupiter:lon(B.Jupiter,d), Mars:lon(B.Mars,d), Saturn:lon(B.Saturn,d)};
+}
+function astro(pid, dayKey){
+  if (!S.t.astro || !ASTRO) return {f:1, score:0};
+  const dob = (D.bio[pid]||{}).dob; if (!dob) return {f:1, score:0};
+  if (NATAL[pid] == null) { const d = new Date(dob+"T12:00:00Z"); NATAL[pid] = lon(ASTRO.Body.Sun, d); }
+  const n = NATAL[pid], t = transits(dayKey); let score = 0;
+  for (const [b, L] of Object.entries(t)) {
+    let a = Math.abs(L - n) % 360; if (a > 180) a = 360 - a;
+    const orb = b === "Moon" ? 8 : 6, near = x => Math.abs(a - x) <= orb;
+    const soft = near(0)||near(60)||near(120), hard = near(90)||near(180);
+    if (["Venus","Jupiter","Sun","Moon"].includes(b)) score += soft ? 1 : (hard && (b==="Sun"||b==="Moon")) ? -0.5 : 0;
+    else score += hard ? -1 : soft ? 0.5 : 0;
+  }
+  score = Math.max(-3, Math.min(3, score));
+  return {f: 1 + score*0.01, score};
+}
+
+// ---------- per-player rest-of-week forecast ----------
+function upcoming(team){
+  return (D.teamGames[team]||[]).filter(g => g.st === "pre" && g.sd >= TODAY && g.sd <= WEEK_END);
+}
+function forecastPlayer(name){
+  const pid = pidOf(name); if (!pid) return {name, pid:null, games:[]};
+  const p = D.logs[pid]; const base = project(p.g); const inj = injuryOf(p.n);
+  const rip = ripple(pid, p.t);
+  const games = upcoming(p.t).map(g => {
+    const ctx = gameContext(p.t, g); const h = healthFactor(inj, g.sd); const as = astro(pid, g.sd);
+    const mins = base ? Math.max(0, base.mins + rip.add) : 0;
+    const f = h * ctx.f;
+    const stats = {}; STATS.forEach(s => stats[s] = base ? base.rate[s]*mins*f : 0);
+    const val = fp(stats);
+    return {sd:g.sd, ctx, h, as, stats, fp: val, fpAstro: val*as.f};
+  });
+  return {name: p.n, pid, team: p.t, base, inj, rip, games};
+}
+
+// slot-capped daily totals (points)
+function weekPoints(list, useAstro){
+  const days = {};
+  for (const pl of list) for (const g of pl.games) (days[g.sd] ||= []).push(useAstro ? g.fpAstro : g.fp);
+  let total = 0, games = 0;
+  for (const v of Object.values(days)) { v.sort((a,b)=>b-a); const top = v.slice(0, S.slots); total += top.reduce((a,b)=>a+b,0); games += top.filter(x=>x>0).length; }
+  return {total, games, days};
+}
+function weekCats(list, useAstro){
+  const t = {}; STATS.forEach(s => t[s]=0);
+  for (const pl of list) {
+    // week-to-date actuals
+    const p = pl.pid && D.logs[pl.pid];
+    if (p) for (const r of p.g) if (r[1] >= WEEK_START && r[1] < TODAY) STATS.forEach(s => t[s] += r[K[s]]);
+    for (const g of pl.games) { const m = useAstro ? g.as.f : 1; STATS.forEach(s => t[s] += g.stats[s]*m); }
+  }
+  t["fg%"] = t.fga ? t.fgm/t.fga : 0; t["ft%"] = t.fta ? t.ftm/t.fta : 0;
+  return t;
+}
+function catLean(c, a, b){
+  if (c === "fg%" || c === "ft%") { const d = a-b; return Math.abs(d) < 0.008 ? "toss" : d > 0 ? "win" : "loss"; }
+  const avg = (a+b)/2 || 1, d = (a-b)/avg;
+  const r = Math.abs(d) < 0.06 ? "toss" : d > 0 ? "win" : "loss";
+  return c === "to" ? (r==="win"?"loss":r==="loss"?"win":"toss") : r;
+}
+
+// ---------- Yahoo paste parser ----------
+function parseYahoo(text){
+  const lines = text.split(/\r?\n/).map(l => l.trim());
+  const mine = [], opp = []; let state = "left";
+  const re = /^\[([^\]]+)\]\(https?:\/\/sports\.yahoo\.com\/nba\/players\/\d+\)/;
+  for (const l of lines) {
+    const m = l.match(re);
+    if (m) { if (state === "left") { mine.push(m[1]); state = "pos"; } else if (state === "after") { opp.push(m[1]); state = "left"; } continue; }
+    if (l === "(Empty)") { state = state === "left" ? "pos" : state === "after" ? "left" : state; continue; }
+    if (POS_LABELS.has(l) && state === "pos") state = "after";
+  }
+  let score = null, yproj = null;
+  const cm = lines.indexOf("Compare Managers");
+  if (cm >= 0) { const nums = lines.slice(cm+1, cm+6).map(l => parseFloat(l)).filter(x => !isNaN(x)); if (nums.length >= 2) score = {me:nums[0], opp:nums[1]}; }
+  const lp = lines.find(l => /Live Proj/.test(l));
+  if (lp) { const n = lp.split(/\s+/).map(parseFloat).filter(x => !isNaN(x)); if (n.length >= 2) yproj = {me:n[0], opp:n[1]}; }
+  return {mine, opp, score, yproj};
+}
+
+// ---------- views ----------
+const TABS = [["match","Matchup"],["team","My team"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
+let TAB = S.mine.length ? "match" : "set", DETAIL = null;
+function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}</button>`).join(""); }
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); }
+  const p = e.target.closest("[data-pid]"); if (p) { DETAIL = p.dataset.pid; render(); window.scrollTo(0,0); }
+  if (e.target.id === "back") { DETAIL = null; render(); }
+});
+
+function unmatched(list){ const u = list.filter(n => !pidOf(n)); return u.length ? `<p class="warn small">Not found in NBA data yet: ${u.map(esc).join(", ")}</p>` : ""; }
+const flagStr = g => [...g.ctx.flags.filter(f=>f!=="@"), g.as.score>=2 ? "✨" : g.as.score<=-2 ? "☁️" : ""].filter(Boolean).join(" · ");
+
+function viewMatch(){
+  if (!S.mine.length) return `<div class="card">Add your roster in <b>Settings</b> first (paste your Yahoo matchup page).</div>`;
+  const me = S.mine.map(forecastPlayer), op = S.opp.map(forecastPlayer);
+  const cats = S.mode !== "points";
+  let html = "";
+  if (!cats) {
+    const a = weekPoints(me, false), b = weekPoints(op, false);
+    const cur = S.score || {me:0, opp:0};
+    const fa = cur.me + a.total, fb = cur.opp + b.total;
+    let astroLine = "";
+    if (S.t.astro && ASTRO) { const aa = weekPoints(me,true), bb = weekPoints(op,true);
+      astroLine = `<p class="small"><span class="tag fun">astro</span> with bonuses: you ${fmt(cur.me+aa.total)} vs ${fmt(cur.opp+bb.total)}</p>`; }
+    html += `<div class="card"><h2>This week (through ${dateOf(WEEK_END).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})})</h2>
+      <div class="grid"><div><div class="mute small">You — forecast final</div><div class="big ${fa>=fb?"up":"down"}">${fmt(fa)}</div>
+      <div class="small mute">now ${fmt(cur.me)} + ${fmt(a.total)} from ${a.games} games left</div></div>
+      <div><div class="mute small">Opponent — forecast final</div><div class="big">${fmt(fb)}</div>
+      <div class="small mute">now ${fmt(cur.opp)} + ${fmt(b.total)} from ${b.games} games left</div></div>
+      <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "–"}</div>
+      <div class="small mute">benchmark to beat</div></div></div>
+      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. Score and Yahoo projection come from your last paste${S.score?"":" (none yet)"}.</p></div>`;
+  } else {
+    const list = S.mode === "cat7" ? CATS7 : CATS9;
+    const a = weekCats(me, S.t.astro && ASTRO), b = weekCats(op, S.t.astro && ASTRO);
+    let w=0,l=0,t=0;
+    const rows = list.map(c => { const r = catLean(c, a[c], b[c]); r==="win"?w++:r==="loss"?l++:t++;
+      const d = c.includes("%") ? 3 : 0;
+      return `<tr><td>${CAT_LABEL[c]}</td><td>${fmt(a[c],d)}</td><td>${fmt(b[c],d)}</td><td class="${r}">${r==="win"?"lean you":r==="loss"?"lean them":"toss-up"}</td></tr>`; }).join("");
+    html += `<div class="card"><h2>Category forecast — ${S.mode==="cat7"?"7-cat":"9-cat"} <span class="mute small">(${w}-${l}-${t})</span></h2>
+      <div class="scroll"><table><tr><th>Cat</th><th>You</th><th>Opp</th><th>Lean</th></tr>${rows}</table></div>
+      <p class="small mute">Week-to-date from box scores (assumes everyone who played was started) + forecast for remaining games.</p></div>`;
+  }
+  const row = pl => {
+    if (!pl.pid) return `<tr><td>${esc(pl.name)} <span class="tag">?</span></td><td colspan="4" class="mute">not matched</td></tr>`;
+    const tot = pl.games.reduce((a,g)=>a+g.fp,0);
+    const fl = [...new Set(pl.games.flatMap(g => flagStr(g).split(" · ").filter(Boolean)))].join(" · ");
+    return `<tr><td><span class="link" data-pid="${pl.pid}">${esc(pl.name)}</span> ${injTag(pl.inj)}</td><td>${pl.team}</td><td>${pl.games.length}</td>
+      <td>${cats ? fmt(pl.base?.mins) : fmt(tot)}</td><td class="small mute" style="text-align:left">${esc(fl)}${pl.rip.notes.length?" · ripple":""}</td></tr>`; };
+  const head = `<tr><th>Player</th><th>Tm</th><th>G left</th><th>${cats?"Proj MIN":"Proj FP"}</th><th style="text-align:left">Flags</th></tr>`;
+  html += `<div class="card"><h2>Your players</h2>${unmatched(S.mine)}<div class="scroll"><table>${head}${me.map(row).join("")}</table></div></div>`;
+  if (op.length) html += `<div class="card"><h2>Opponent</h2>${unmatched(S.opp)}<div class="scroll"><table>${head}${op.map(row).join("")}</table></div></div>`;
+  html += viewStreamers(new Set([...me,...op].map(p=>p.pid)));
+  return html;
+}
+
+function viewStreamers(taken){
+  const cands = [];
+  for (const [pid,p] of Object.entries(D.logs)) {
+    if (taken.has(pid) || p.g.length < 3) continue;
+    const last = p.g[p.g.length-1]; if (dayDiff(last[1], TODAY) > 10) continue;
+    const ng = upcoming(p.t).length; if (!ng) continue;
+    const f = forecastPlayer(p.n); const tot = f.games.reduce((a,g)=>a+g.fp,0);
+    if (tot > 0) cands.push({pid, n:p.n, t:p.t, ng, tot, inj:f.inj, fpg: f.base?.fpg});
+  }
+  cands.sort((a,b) => b.tot - a.tot);
+  return `<div class="card"><h2>Pickup ideas — most value left this week</h2><p class="small mute">The tool can't see who's available in your league, so check each one on Yahoo.</p>
+    <div class="scroll"><table><tr><th>Player</th><th>Tm</th><th>G left</th><th>FP/G</th><th>Rest-of-week FP</th></tr>
+    ${cands.slice(0,15).map(c => `<tr><td><span class="link" data-pid="${c.pid}">${esc(c.n)}</span> ${injTag(c.inj)}</td><td>${c.t}</td><td>${c.ng}</td><td>${fmt(c.fpg)}</td><td>${fmt(c.tot)}</td></tr>`).join("")}</table></div></div>`;
+}
+
+function viewTeam(){
+  if (!S.mine.length) return `<div class="card">Add your roster in Settings first.</div>`;
+  const cats = S.mode !== "points";
+  const rows = S.mine.map(n => { const pid = pidOf(n); if (!pid) return `<tr><td>${esc(n)} <span class="tag">?</span></td><td colspan="9" class="mute">not matched</td></tr>`;
+    const p = D.logs[pid], w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), ws = windowAvg(p.g);
+    const v = o => o ? (cats ? o.pts : o.fp) : null;
+    return `<tr><td><span class="link" data-pid="${pid}">${esc(p.n)}</span> ${injTag(injuryOf(p.n))}</td><td>${p.t}</td>
+      <td>${fmt(w7?.min)} ${arrow(w7?.min, w30?.min, 0.06)}</td><td>${fmt(w30?.min)}</td><td>${fmt(ws?.min)}</td>
+      <td>${fmt(v(w7))} ${arrow(v(w7), v(w30))}</td><td>${fmt(v(w30))}</td><td>${fmt(v(ws))}</td><td>${cats?fmt(ws?.["fg%"],3):fmt(ws?.fpm,2)}</td><td>${upcoming(p.t).length}</td></tr>`; }).join("");
+  return `<div class="card"><h2>My team — minutes & production</h2><div class="scroll"><table>
+    <tr><th>Player</th><th>Tm</th><th>MIN L7</th><th>L30</th><th>Szn</th><th>${cats?"PTS":"FP"} L7</th><th>L30</th><th>Szn</th><th>${cats?"FG%":"FP/min"}</th><th>G left wk</th></tr>${rows}</table></div>
+    <p class="small mute">L7/L30 = games in the last 7/30 days. ▲▼ compare last 7 days with last 30. Tap a name for detail and career arc.</p></div>`;
+}
+
+function viewTrends(){
+  if (!S.mine.length) return `<div class="card">Add your roster in Settings first.</div>`;
+  const all = S.mine.map(pidOf).filter(Boolean);
+  const keys = S.mode === "points" ? ["pts","reb","ast","stl","blk","to"] : (S.mode==="cat7"?CATS7:CATS9);
+  const agg = days => { const o = {}; keys.forEach(k => o[k]=0); let fpT=0, minT=0;
+    for (const pid of all) { const w = windowAvg(D.logs[pid].g, days); if (!w) continue; keys.forEach(k => o[k] += (w[k]||0)); fpT += w.fp; minT += w.min; }
+    if (keys.includes("fg%")) o["fg%"] /= all.length || 1; if (keys.includes("ft%")) o["ft%"] /= all.length || 1;
+    o.fp = fpT; o.min = minT; return o; };
+  const a7 = agg(7), a30 = agg(30), as = agg(null);
+  const cell = k => { const d = k.includes("%") ? 3 : 1; return `<tr><td>${CAT_LABEL[k]||k.toUpperCase()}</td><td>${fmt(a7[k],d)} ${k==="to"?arrow(a30[k],a7[k]):arrow(a7[k],a30[k],0.05)}</td><td>${fmt(a30[k],d)}</td><td>${fmt(as[k],d)}</td></tr>`; };
+  // what drives your points
+  let drivers = "";
+  if (S.mode === "points") { const parts = ["pts","reb","ast","stl","blk","to"].map(k => [k, (as[k]||0)*S.w[k]]); const tot = parts.reduce((a,[,v])=>a+Math.max(0,v),0)||1;
+    drivers = `<div class="card"><h2>Where your points come from (season)</h2>${parts.map(([k,v]) => `<div class="small">${k.toUpperCase().padEnd(4)} <span class="bar" style="width:${Math.max(2,Math.abs(v)/tot*300)}px;${v<0?"background:var(--down)":""}"></span> ${fmt(v)}/night</div>`).join("")}</div>`; }
+  return `<div class="card"><h2>Team trends — per night, summed across your roster</h2><div class="scroll"><table>
+    <tr><th>Stat</th><th>L7</th><th>L30</th><th>Season</th></tr>${S.mode==="points"?`<tr><td>Fantasy pts</td><td>${fmt(a7.fp)} ${arrow(a7.fp,a30.fp,0.05)}</td><td>${fmt(a30.fp)}</td><td>${fmt(as.fp)}</td></tr>`:""}
+    <tr><td>Minutes</td><td>${fmt(a7.min)} ${arrow(a7.min,a30.min,0.05)}</td><td>${fmt(a30.min)}</td><td>${fmt(as.min)}</td></tr>${keys.map(cell).join("")}</table></div>
+    <p class="small mute">Sums each player's per-game average, so it reflects your current roster's form, not your past weekly results.</p></div>${drivers}`;
+}
+
+function viewDetail(pid){
+  const p = D.logs[pid]; if (!p) return "";
+  const w = [["Last 7 days",windowAvg(p.g,7)],["Last 30 days",windowAvg(p.g,30)],["Season",windowAvg(p.g)]];
+  const cols = ["min","pts","reb","ast","stl","blk","to","tpm","fg%","ft%"];
+  const proj = project(p.g), inj = injuryOf(p.n), rip = ripple(pid, p.t);
+  const car = (D.career[pid]||{}).s || [];
+  const carRows = car.map(r => { const st = {pts:r[3],reb:r[4],ast:r[5],stl:r[6],blk:r[7],to:r[8],tpm:r[9]}; return {yr:r[0], gp:r[1], min:r[2], fp:fp(st), pts:r[3]}; });
+  const maxV = Math.max(1, ...carRows.map(r => S.mode==="points"?r.fp:r.pts));
+  const news = (D.news||[]).filter(n => (n.a||[]).some(a => norm(a)===norm(p.n)) || norm(n.h).includes(norm(p.n))).slice(0,6);
+  const fc = forecastPlayer(p.n);
+  return `<div class="card"><button class="ghost" id="back">← Back</button>
+    <h2 style="margin-top:10px">${esc(p.n)} <span class="mute">${p.t} · ${esc(p.p)}</span> ${injTag(inj)}</h2>
+    ${inj ? `<p class="small">${esc(inj.x)} — ${esc(inj.c)} ${inj.r?`<span class="mute">(est. return ${esc(inj.r)})</span>`:""}</p>`:""}
+    <p class="small">Model: <b>${fmt(proj?.mins)}</b> min/game${rip.add?` <span class="warn">(${rip.add>0?"+":""}${fmt(rip.add)} ripple)</span>`:""} → <b>${fmt(proj?.fpg)}</b> FP/game. ${rip.notes.map(esc).join("; ")}</p>
+    <div class="scroll"><table><tr><th>Window</th><th>G</th>${cols.map(c=>`<th>${(CAT_LABEL[c]||c).toUpperCase()}</th>`).join("")}<th>FP</th></tr>
+    ${w.map(([l,o]) => o ? `<tr><td>${l}</td><td>${o.n}</td>${cols.map(c=>`<td>${fmt(o[c], c.includes("%")?3:1)}</td>`).join("")}<td>${fmt(o.fp)}</td></tr>` : "").join("")}</table></div></div>
+    <div class="card"><h2>This week's games</h2>${fc.games.length ? `<table><tr><th>Date</th><th>Opp</th><th>Health</th><th>Proj FP</th><th style="text-align:left">Flags</th></tr>
+      ${fc.games.map(g => `<tr><td>${dateOf(g.sd).toLocaleDateString(undefined,{weekday:"short"})}</td><td>${g.ctx.home?"vs":"@"} ${g.ctx.opp}</td><td>${Math.round(g.h*100)}%</td><td>${fmt(g.fp)}${S.t.astro&&ASTRO?` <span class="mute small">(${fmt(g.fpAstro)}✦)</span>`:""}</td><td class="small mute" style="text-align:left">${esc(flagStr(g))}</td></tr>`).join("")}</table>` : `<p class="mute">No games left this week.</p>`}</div>
+    <div class="card"><h2>Career arc</h2>${carRows.length ? carRows.map(r => { const v = S.mode==="points"?r.fp:r.pts; return `<div class="small">${esc(r.yr)} <span class="bar" style="width:${v/maxV*260}px"></span> ${fmt(v)} ${S.mode==="points"?"FP":"PTS"}/g · ${fmt(r.min)} min · ${r.gp|0} gp</div>`; }).join("") : `<p class="mute small">Career data still loading in (fills over the first few scraper runs).</p>`}</div>
+    <div class="card"><h2>Last 10 games</h2><div class="scroll"><table><tr><th>Date</th><th>Opp</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FP</th></tr>
+    ${p.g.slice(-10).reverse().map(r => { const st = {}; STATS.forEach(s=>st[s]=r[K[s]]); return `<tr><td>${r[1].slice(4,6)}/${r[1].slice(6)}</td><td>${r[4]?"vs":"@"} ${r[3]}</td><td>${fmt(r[5],0)}</td><td>${r[6]}</td><td>${r[7]}</td><td>${r[8]}</td><td>${r[9]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${fmt(fp(st))}</td></tr>`; }).join("")}</table></div></div>
+    ${news.length?`<div class="card"><h2>News</h2>${news.map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a><br><span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("")}</div>`:""}`;
+}
+
+function viewNews(){
+  const names = new Set([...S.mine, ...S.opp].map(norm));
+  const mineSet = new Set(S.mine.map(norm));
+  const inj = (D.injuries||[]).filter(i => names.has(norm(i.n)));
+  const rel = (D.news||[]).filter(n => (n.a||[]).some(a => names.has(norm(a))));
+  return `<div class="card"><h2>Injury report — your matchup</h2>${inj.length ? `<table><tr><th>Player</th><th>Status</th><th style="text-align:left">Note</th></tr>
+    ${inj.map(i => `<tr><td>${esc(i.n)} ${mineSet.has(norm(i.n))?"":'<span class="tag">opp</span>'}</td><td>${injTag(i)}</td><td class="small" style="text-align:left;white-space:normal">${esc(i.c)} ${i.r?`<span class="mute">(ret. ${esc(i.r)})</span>`:""}</td></tr>`).join("")}</table>` : `<p class="mute">No one in your matchup is on the report.</p>`}
+    <p class="small mute">Source: ESPN's public injury feed, refreshed with every scraper run.</p></div>
+    <div class="card"><h2>News about your matchup</h2>${rel.length ? rel.slice(0,20).map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a> <span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("") : `<p class="mute">Nothing tagged to your players right now.</p>`}</div>
+    <div class="card"><h2>All recent NBA news</h2>${(D.news||[]).slice(0,25).map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a> <span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("")}</div>`;
+}
+
+function viewAcc(){
+  // Backtest: for each recent game, project from only earlier games, compare to actual.
+  const players = Object.entries(D.logs).filter(([,p]) => p.g.length >= 12).sort((a,b)=>b[1].g.length-a[1].g.length).slice(0,200);
+  const since = addDays(TODAY, -30);
+  let n=0, eM=0, eN=0, eA=0, nA=0;
+  for (const [pid,p] of players) {
+    p.g.forEach((r,i) => {
+      if (r[1] < since || i < 8) return;
+      const prior = p.g.slice(0,i), pr = project(prior, r[1]); if (!pr) return;
+      const g = (D.teamGames[r[2]]||[]).find(x => x.gid === r[0]); const ctx = g ? gameContext(r[2], g) : {f:1};
+      const st = {}; STATS.forEach(s=>st[s]=r[K[s]]); const actual = fp(st);
+      const naive = prior.reduce((a,x)=>{const o={};STATS.forEach(s=>o[s]=x[K[s]]);return a+fp(o);},0)/prior.length;
+      const pred = pr.fpg*ctx.f; eM += Math.abs(pred-actual); eN += Math.abs(naive-actual); n++;
+      if (S.t.astro && ASTRO && (D.bio[pid]||{}).dob) { eA += Math.abs(pred*astro(pid, r[1]).f - actual); nA++; }
+    });
+  }
+  if (!n) return `<div class="card">Not enough games yet to grade the model.</div>`;
+  const m = eM/n, nv = eN/n;
+  return `<div class="card"><h2>How accurate is the model? (last 30 days, ${n} player-games)</h2>
+    <p>Average miss per player-game, in your fantasy points (lower is better):</p>
+    <table><tr><th>Method</th><th>Avg miss</th></tr>
+    <tr><td>Courtside model</td><td class="${m<nv?"up":"down"}">${fmt(m,2)}</td></tr>
+    <tr><td>Plain season average</td><td>${fmt(nv,2)}</td></tr>
+    ${nA?`<tr><td>Model + astrology <span class="tag fun">fun</span></td><td class="${eA/nA<m?"up":"down"}">${fmt(eA/nA,2)} <span class="mute small">(${nA} games)</span></td></tr>`:""}</table>
+    <p class="small mute">Each game is predicted using only games before it, then compared with what actually happened. Injury factors aren't included here, because past injury reports aren't stored.</p>
+    ${S.yproj?`<p class="small">Weekly check vs Yahoo: compare this week's forecast on the Matchup tab with Yahoo's live projection, then with the final score.</p>`:""}</div>`;
+}
+
+function viewSet(){
+  const w = Object.entries(S.w).map(([k,v]) => `<label>${k.toUpperCase()} <input type="number" step="0.1" style="width:70px" data-w="${k}" value="${v}"></label>`).join("");
+  return `<div class="card"><h2>1 · League type</h2>
+    <label><input type="radio" name="mode" value="points" ${S.mode==="points"?"checked":""}> Points</label>
+    <label><input type="radio" name="mode" value="cat9" ${S.mode==="cat9"?"checked":""}> Categories (9-cat)</label>
+    <label><input type="radio" name="mode" value="cat7" ${S.mode==="cat7"?"checked":""}> Categories (7-cat: no FT%, no TO)</label>
+    <div ${S.mode!=="points"?'style="display:none"':""}><p class="small mute">Points per stat:</p>${w}</div>
+    <p><label>Starting slots per day <input type="number" id="slots" min="1" max="15" style="width:60px" value="${S.slots}"></label></p></div>
+  <div class="card"><h2>2 · Paste your Yahoo matchup</h2>
+    <p class="small mute">On Yahoo, open your matchup page, select all, copy, and paste here. Your team should be on the left. This fills both rosters and the current score. Do this whenever you make moves or want a fresh score.</p>
+    <textarea id="paste" placeholder="Paste the whole matchup page here"></textarea>
+    <p><button class="act" id="parse">Read paste</button> <span id="parsemsg" class="small"></span></p></div>
+  <div class="card"><h2>…or edit rosters by hand</h2><div class="grid">
+    <div><div class="small mute">My players (one per line)</div><textarea id="mine">${esc(S.mine.join("\n"))}</textarea></div>
+    <div><div class="small mute">Opponent (one per line)</div><textarea id="opp">${esc(S.opp.join("\n"))}</textarea></div></div>
+    <p><button class="act" id="saveR">Save rosters</button></p></div>
+  <div class="card"><h2>3 · Extras</h2>
+    <label><input type="checkbox" data-t="weather" ${S.t.weather?"checked":""}> Storm-on-travel-day flag</label>
+    <label><input type="checkbox" data-t="milwaukee" ${S.t.milwaukee?"checked":""}> "Snowed in, nothing else to do" home bonus (+1%)</label>
+    <label><input type="checkbox" data-t="astro" ${S.t.astro?"checked":""}> Astrology bonus <span class="tag fun">for fun, ±3% max</span></label>
+    <p class="small mute">Astrology uses each player's birth date (sun sign only) against the day's planets. The Accuracy tab shows whether it actually helps.</p></div>
+  <div class="card"><h2>4 · Your data</h2>
+    <p class="small mute">Everything on this page is saved only in this browser. Nothing is sent anywhere. Use these to back up or move to another device.</p>
+    <button class="ghost" id="exp">Download my settings</button> <label class="ghost" style="cursor:pointer">Load settings file <input type="file" id="imp" accept=".json" style="display:none"></label>
+    <button class="ghost" id="wipe" style="border-color:var(--down);color:var(--down)">Clear everything</button></div>`;
+}
+
+function bindSet(){
+  document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; persist(); render(); });
+  document.querySelectorAll('[data-w]').forEach(i => i.onchange = () => { S.w[i.dataset.w] = parseFloat(i.value)||0; persist(); });
+  document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; persist();
+    if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
+  document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
+  document.getElementById("parse").onclick = () => {
+    const r = parseYahoo(document.getElementById("paste").value); const msg = document.getElementById("parsemsg");
+    if (!r.mine.length) { msg.innerHTML = '<span class="down">Couldn\'t find players. Make sure you copied the whole matchup page.</span>'; return; }
+    S.mine = r.mine; S.opp = r.opp; if (r.score) S.score = r.score; if (r.yproj) S.yproj = r.yproj; persist();
+    msg.innerHTML = `<span class="up">Got ${r.mine.length} of yours, ${r.opp.length} of theirs${r.score?`, score ${r.score.me}–${r.score.opp}`:""}.</span>`;
+    document.getElementById("mine").value = S.mine.join("\n"); document.getElementById("opp").value = S.opp.join("\n");
+  };
+  document.getElementById("saveR").onclick = () => { const g = id => document.getElementById(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+    S.mine = g("mine"); S.opp = g("opp"); persist(); document.getElementById("parsemsg").textContent = ""; alert("Saved."); };
+  document.getElementById("exp").onclick = () => { const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); a.download = "courtside-settings.json"; a.click(); };
+  document.getElementById("imp").onchange = async e => { try { const o = JSON.parse(await e.target.files[0].text()); S = Object.assign({...DEFAULTS}, o); persist(); render(); } catch { alert("That file didn't look right."); } };
+  document.getElementById("wipe").onclick = () => { if (confirm("Clear your rosters and settings from this browser?")) { localStorage.removeItem(STORE); location.reload(); } };
+}
+
+function render(){
+  nav();
+  const m = document.getElementById("main");
+  try {
+    m.innerHTML = DETAIL ? viewDetail(DETAIL) : {match:viewMatch, team:viewTeam, trends:viewTrends, news:viewNews, acc:viewAcc, set:viewSet}[TAB]();
+    if (TAB === "set" && !DETAIL) bindSet();
+  } catch (e) { m.innerHTML = `<div class="card down">Something went wrong: ${esc(e.message)}</div>`; console.error(e); }
+}
+
+(async () => {
+  await loadData();
+  if (!D.meta || !D.meta.updated) { document.getElementById("main").innerHTML = `<div class="card">No data yet. The scraper hasn't finished its first run — check back in a few minutes.</div>`; nav(); return; }
+  document.getElementById("upd").textContent = `· data ${new Date(D.meta.updated.replace("Z",":00Z")).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`;
+  if (S.t.astro) { try { await loadAstro(); } catch {} }
+  render();
+})();
+</script>
+</body>
+</html>
