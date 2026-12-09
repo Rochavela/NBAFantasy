@@ -68,6 +68,7 @@ tr.bench td{background:rgba(255,255,255,.018)}tr.empty td{color:var(--mute);font
 .season .lbl{font:600 10.5px/1 Inter,"Segoe UI",system-ui;letter-spacing:.24em;text-transform:uppercase;color:var(--acc)}
 .season h2{margin:0}
 td.dim{color:var(--mute)}
+.pj{color:#8FA6C8;font-style:italic}td.pj{color:#8FA6C8}
 .roster td:nth-child(2),.roster th:nth-child(2){text-align:left}
 html{background:var(--bg)}
 
@@ -707,6 +708,15 @@ function periodStats(pid){
     const o = {min:r[5]}; STATS.forEach(k => o[k] = r[K[k]]); o.fp = fp(o); return o; }
   return windowAvg(p.g, {l7:7, l30:30, szn:null}[S.period]);
 }
+function nextProj(pid){
+  const p = D.logs[pid]; if (!p) return null; const tg = todayGame(p.t); if (!tg) return null;
+  const h = healthFactor(injuryOf(p.n), tg.g.sd); const o = ownOf(pid)?.[6]; let x;
+  if (o && o["40"]) x = {min:o["40"], pts:o["0"], reb:o["6"], ast:o["3"], stl:o["2"], blk:o["1"], to:o["11"], fgm:o["13"], fga:o["14"], ftm:o["15"], fta:o["16"], tpm:o["17"]};
+  else { const pr = project(p.g); if (!pr) return null; x = {min:pr.mins, ...pr.perGame}; }
+  for (const k in x) x[k] = (x[k]||0) * h;
+  x.fp = fp(x); x.src = o && o["40"] ? "ESPN projection" : "Courtside model"; x.day = tg.today ? "tonight" : dateOf(tg.g.sd).toLocaleDateString(undefined,{weekday:"long"});
+  return x;
+}
 function viewTeam(){
   if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p><button class="act" data-tab="players">Add players</button></p></div>`;
   const L = lineup(); const per = S.period || "today";
@@ -718,17 +728,20 @@ function viewTeam(){
     const label = slotIdx === "BN" ? "BN" : SLOT_CFG[slotIdx];
     if (!pid) return `<tr class="empty"><td><span class="pill" style="display:inline-block">${label}</span></td><td colspan="13">(Empty)</td></tr>`;
     const p = D.logs[pid], o = ownOf(pid), st = periodStats(pid), inj = injuryOf(p.n);
-    const fc = forecastPlayer(p.n), proj = fc.games.filter(g => g.sd === TODAY).reduce((a,g) => a + g.fp, 0);
+    const fc = forecastPlayer(p.n), proj = fc.games.length ? fc.games[0].fp : 0;
+    let show = st, pj = false;
+    if (!st && per === "today") { const x = nextProj(pid); if (x) { show = x; pj = true; } }
+    const pjAttr = pj ? ` class="pj" title="Projected for ${esc(show.day)} (${show.src}${injuryOf(p.n)?", adjusted for injury status":""})"` : "";
     const starter = label !== "BN" && label !== "IL";
-    if (starter) { tot.fp += st?.fp || 0; tot.proj += proj; cols.forEach(c => tot[c] += st?.[c] || 0); }
+    if (starter) { tot.fp += show?.fp || 0; tot.proj += proj; cols.forEach(c => tot[c] += show?.[c] || 0); if (pj) tot.pj = true; }
     const opts = [...SLOT_CFG.map((l,i) => [i,l]).filter(([i,l]) => canPlay(pid, l)), ["BN","BN"]]
       .map(([v,l]) => `<option value="${v}" ${String(v)===String(slotIdx)?"selected":""}>${l}</option>`).join("");
     const d = per === "today" ? 0 : 1;
     return `<tr class="${starter?"":"bench"}"><td><select class="pill ${label==="BN"?"bn":label==="IL"?"il":""}" data-slotpid="${pid}" title="Change slot">${opts}</select></td>
       <td><div class="pcell">${avatar(pid)}<div>${nameLink(pid, p.n)} ${injTag(inj)}<div class="sub">${p.t} – ${esc(eligOf(pid).join(",") || p.p)}</div></div></div></td>
-      ${oppCell(p.t)}<td><b>${st ? fmt(st.fp, 1) : "–"}</b></td><td class="dim">${proj ? fmt(proj,1) : "–"}</td>
+      ${oppCell(p.t)}<td${pjAttr}>${show ? (pj ? fmt(show.fp,1) : `<b>${fmt(show.fp, 1)}</b>`) : "–"}</td><td class="dim">${proj ? fmt(proj,1) : "–"}</td>
       <td>${o && o[4] != null ? o[4]+"%" : "–"}</td><td>${o ? o[0]+"%" : "–"}</td>
-      ${cols.map(c => `<td>${st ? fmt(st[c], c==="min"||d ? d : 0) : "–"}</td>`).join("")}
+      ${cols.map(c => `<td${pjAttr}>${show ? fmt(show[c], pj ? (c==="min"?0:1) : (c==="min"||d ? d : 0)) : "–"}</td>`).join("")}
       <td><a href="#" data-rm="mine:${S.mine.findIndex(n => pidOf(n)===pid)}" title="Remove from roster" style="color:var(--mute);text-decoration:none">✕</a></td></tr>`;
   };
   const rows = [];
@@ -741,8 +754,8 @@ function viewTeam(){
     <div class="chips"><span class="mute small" style="align-self:center;letter-spacing:.1em;text-transform:uppercase;font-size:10.5px">Stats</span>${chip("today","Today")}${chip("l7","Last 7 days")}${chip("l30","Last 30 days")}${chip("szn","Season")}</div>
     <div class="scroll"><table class="roster"><tr><th>Pos</th><th>Player</th><th style="text-align:left">Opp</th><th>Fan Pts</th><th>Proj</th><th>% Start</th><th>% Ros</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>ST</th><th>BLK</th><th>TO</th><th></th></tr>
     ${rows.join("")}
-    <tr class="tot"><td></td><td>Starting lineup totals</td><td></td><td>${fmt(tot.fp,1)}</td><td class="dim">${fmt(tot.proj,1)}</td><td></td><td></td>${cols.map(c => `<td>${fmt(tot[c], per==="today"?0:1)}</td>`).join("")}<td></td></tr></table></div>
-    <p class="small mute">Tap a position pill to move a player. Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?"Today shows tonight's box score once games finish.":"Per-game averages."}</p>
+    <tr class="tot"><td></td><td>Starting lineup totals${tot.pj?' <span class="pj small">(incl. projections)</span>':""}</td><td></td><td>${fmt(tot.fp,1)}</td><td class="dim">${fmt(tot.proj,1)}</td><td></td><td></td>${cols.map(c => `<td>${fmt(tot[c], per==="today"?0:1)}</td>`).join("")}<td></td></tr></table></div>
+    <p class="small mute">Tap a position pill to move a player. Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?`<span class="pj">Blue-grey italic</span> = projected stats for each player's next game (ESPN's public projection, or the Courtside model when ESPN has none), adjusted for injury status. They switch to the real box score once the game is played.`:"Per-game averages."}</p>
     <p><button class="ghost" data-tab="players">+ Add players</button></p></div>`;
 }
 
