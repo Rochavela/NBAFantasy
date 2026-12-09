@@ -31,6 +31,31 @@ label{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
 a{color:var(--acc)}.link{cursor:pointer;color:var(--ink);text-decoration:underline dotted var(--mute)}
 .bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle}
 .win{color:var(--up)}.loss{color:var(--down)}.toss{color:var(--warn)}
+
+/* home tiles */
+.home{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px;align-items:start}
+@media(max-width:880px){.home{grid-template-columns:1fr}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:12px}
+.tile{position:relative;overflow:hidden;border-radius:16px;padding:14px 14px 16px;min-height:158px;cursor:pointer;
+  background:linear-gradient(155deg,var(--c1) 0%,#151820 68%);border:1px solid color-mix(in srgb,var(--c2) 35%,transparent);
+  box-shadow:0 6px 18px rgba(0,0,0,.35);transition:transform .15s,box-shadow .15s}
+.tile:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(0,0,0,.5),0 0 0 1px var(--c2)}
+.tile .kick{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0b0d11;background:var(--c2);padding:2px 8px;border-radius:5px}
+.tile .hl{font:900 21px/1.08 "Arial Black","Segoe UI Black",Impact,system-ui,sans-serif;margin:10px 0 6px;letter-spacing:-.01em;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.tile .hl em{font-style:normal;color:var(--c2)}
+.tile .why{font-size:12.5px;color:#b9c0d0;line-height:1.35;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.tile .bg-ic{position:absolute;right:-8px;bottom:-14px;font-size:70px;opacity:.16;pointer-events:none}
+.tile .meta{display:flex;align-items:center;gap:6px;margin-top:8px}
+.side{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12.5px;position:sticky;top:96px}
+.side h3{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:0 0 8px}
+.side .tip{padding:7px 0;border-bottom:1px solid var(--line);color:var(--mute)}.side .tip:last-child{border:0}.side .tip b{color:var(--ink);font-weight:600}
+/* avatars */
+.av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font:800 12px/1 system-ui;color:#fff;border:2px solid;vertical-align:middle;margin-right:8px;flex:none;text-shadow:0 1px 1px rgba(0,0,0,.5)}
+.pcell{display:flex;align-items:center}
+/* seasonal court background */
+.themed{border-radius:18px;padding:28px 30px 30px;margin:-4px -4px 14px;background-color:#3a2414;background-size:auto,cover;position:relative}
+.themed .card{background:rgba(16,18,25,.8);backdrop-filter:blur(2px);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.themed .banner{display:inline-block;font:900 20px/1 "Arial Black",system-ui;letter-spacing:.08em;text-transform:uppercase;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.8);margin:22px 0 14px;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
@@ -379,6 +404,47 @@ function addTo(side){ const inp = document.getElementById("add-"+side); const pi
   if (!S[side].some(x => pidOf(x) === pid)) S[side].push(D.logs[pid].n); persist(); render(); }
 const datalist = () => `<datalist id="allp">${Object.values(D.logs).map(p=>p.n).sort().map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
 
+
+// ---------- look & feel ----------
+const TEAM_C = {ATL:["#E03A3E","#C1D32F"],BOS:["#007A33","#BA9653"],BKN:["#111111","#FFFFFF"],CHA:["#1D1160","#00788C"],CHI:["#CE1141","#111111"],
+ CLE:["#860038","#FDBB30"],DAL:["#00538C","#B8C4CA"],DEN:["#0E2240","#FEC524"],DET:["#C8102E","#1D42BA"],GS:["#1D428A","#FFC72C"],HOU:["#CE1141","#C4CED4"],
+ IND:["#002D62","#FDBB30"],LAC:["#C8102E","#1D428A"],LAL:["#552583","#FDB927"],MEM:["#5D76A9","#12173F"],MIA:["#98002E","#F9A01B"],MIL:["#00471B","#EEE1C6"],
+ MIN:["#0C2340","#78BE20"],NO:["#0C2340","#C8102E"],NY:["#006BB6","#F58426"],OKC:["#007AC1","#EF3B24"],ORL:["#0077C0","#C4CED4"],PHI:["#006BB6","#ED174C"],
+ PHX:["#1D1160","#E56020"],POR:["#E03A3E","#111111"],SAC:["#5A2D81","#63727A"],SA:["#8A8D8F","#111111"],TOR:["#CE1141","#111111"],UTAH:["#002B5C","#F9A01B"],WSH:["#002B5C","#E31837"]};
+function avatar(pid){
+  const p = D.logs[pid]; if (!p) return "";
+  const [c1,c2] = TEAM_C[p.t] || ["#333","#777"];
+  const ini = p.n.replace(/\b(Jr|Sr|II|III|IV)\.?$/,"").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
+  return `<span class="av" style="background:${c1};border-color:${c2}" title="${esc(p.n)} · ${p.t}">${esc(ini)}</span>`;
+}
+const svgURI = svg => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+const COURT = svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 500" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="w" x1="0" x2="1"><stop offset="0" stop-color="#5b3a22"/><stop offset=".5" stop-color="#6b4528"/><stop offset="1" stop-color="#583720"/></linearGradient></defs><rect width="940" height="500" fill="url(#w)"/>${[...Array(25)].map((_,i)=>`<line x1="0" x2="940" y1="${i*20}" y2="${i*20}" stroke="#000" stroke-opacity=".08"/>`).join("")}<g fill="none" stroke="#f3e6d3" stroke-opacity=".35" stroke-width="4"><rect x="20" y="20" width="900" height="460"/><line x1="470" y1="20" x2="470" y2="480"/><circle cx="470" cy="250" r="60"/><rect x="20" y="170" width="190" height="160"/><rect x="730" y="170" width="190" height="160"/><circle cx="210" cy="250" r="60"/><circle cx="730" cy="250" r="60"/><path d="M20 50 H160 A220 220 0 0 1 160 450 H20"/><path d="M920 50 H780 A220 220 0 0 0 780 450 H920"/></g><circle cx="470" cy="250" r="20" fill="#e36b1e" fill-opacity=".35"/></svg>`);
+const glyphs = (chars, colors, size=18, n=9) => svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">${[...Array(n)].map((_,i)=>{const x=(i*53+17)%150+5, y=(i*89+31)%150+10, r=(i*37)%40-20; return `<text x="${x}" y="${y}" font-size="${size+(i%3)*5}" fill="${colors[i%colors.length]}" fill-opacity=".75" transform="rotate(${r} ${x} ${y})" font-family="Segoe UI Symbol,DejaVu Sans,sans-serif">${chars[i%chars.length]}</text>`}).join("")}</svg>`);
+const RAIN = svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">${[...Array(10)].map((_,i)=>{const x=(i*47)%115+3,y=(i*71)%110;return `<line x1="${x}" y1="${y}" x2="${x-5}" y2="${y+16}" stroke="#9fd3ff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>`}).join("")}</svg>`);
+const LIGHTS = svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><path d="M0 12 Q50 34 100 12 T200 12" fill="none" stroke="#1b5e20" stroke-width="2"/>${[["#ff3b3b",20],["#ffd54a",60],["#3bd16f",100],["#4aa8ff",140],["#ff3b3b",180]].map(([c,x])=>{const y=12+Math.sin(x/100*Math.PI)*-0+ (x%100<50?(x%100)/50*11:(100-x%100)/50*11); return `<ellipse cx="${x}" cy="${y+7}" rx="5" ry="8" fill="${c}"/><circle cx="${x}" cy="${y+7}" r="11" fill="${c}" fill-opacity=".25"/>`}).join("")}</svg>`);
+const THEMES = {
+  court:   {name:"Classic court", layers:[COURT], banner:"🏀 Game night"},
+  xmas:    {name:"Christmas", layers:[LIGHTS, glyphs(["❄"],["#ffffff","#ffe08a"],16), COURT], size:["200px 60px","160px 160px","cover"], banner:"🎄 Holiday hoops"},
+  winter:  {name:"January winter", layers:[glyphs(["❄","❅","❆"],["#ffffff","#dfefff"],18,11), `linear-gradient(rgba(30,60,110,.45),rgba(30,60,110,.45))`, COURT], banner:"❄️ Winter ball"},
+  hearts:  {name:"February hearts", layers:[glyphs(["♥"],["#ff5c8a","#ff9ab8","#ffffff"],20), `linear-gradient(rgba(120,20,60,.35),rgba(120,20,60,.35))`, COURT], banner:"💘 Hoops love"},
+  bluesnow:{name:"February blue snow", layers:[glyphs(["❄","❅","❆"],["#9fd0ff","#c9e6ff","#ffffff"],18,11), `linear-gradient(rgba(20,70,140,.5),rgba(20,70,140,.5))`, COURT], banner:"🌨️ Blue snow"},
+  rain:    {name:"March rain", layers:[RAIN, `linear-gradient(rgba(40,60,80,.5),rgba(40,60,80,.5))`, COURT], size:["120px 120px","auto","cover"], banner:"🌧️ March showers"},
+  shamrock:{name:"March shamrocks", layers:[glyphs(["☘"],["#3bd16f","#8ee59f","#2fae55"],22), `linear-gradient(rgba(10,90,40,.35),rgba(10,90,40,.35))`, COURT], banner:"☘️ March luck"},
+};
+function autoTheme(d = new Date()){
+  const m = d.getMonth()+1, day = d.getDate();
+  if (m === 12) return day <= 26 ? "xmas" : "winter";
+  if (m === 1) return "winter";
+  if (m === 2) return day <= 14 ? "hearts" : "bluesnow";
+  if (m === 3) return day <= 14 ? "rain" : "shamrock";
+  return "court";
+}
+function themeStyle(){
+  const t = THEMES[(S.bg && S.bg !== "auto") ? S.bg : autoTheme()] || THEMES.court;
+  const size = t.size || t.layers.map((l,i) => i === t.layers.length-1 ? "cover" : (l.startsWith("linear") ? "auto" : "160px 160px"));
+  return {css:`background-image:${t.layers.join(",")};background-size:${size.join(",")};background-position:center`, banner:t.banner};
+}
+
 // ---------- player pool (shared by Players tab + suggestions) ----------
 let POOL = null;
 function pool(){
@@ -425,43 +491,47 @@ function renderPlayerList(){
 
 // ---------- Home: suggestions from public data ----------
 function viewHome(){
-  const S_ = []; const add = (ic, title, why, pid, pri) => S_.push({ic, title, why, pid, pri});
+  const T = []; const add = (kind, kick, hl, why, pid, pri) => T.push({kind, kick, hl, why, pid, pri});
   const P = pool(); const byPid = Object.fromEntries(P.map(r => [r.pid, r]));
   const mine = S.mine.map(pidOf).filter(Boolean).map(pid => byPid[pid]).filter(Boolean);
+  const last = n => esc(n.split(" ").slice(-1)[0]);
   for (const r of mine) {
     const st = (r.inj?.s || "").toLowerCase();
-    if (st === "out") add("🚑", `${r.n} is out`, `${esc(r.inj.c || "On the injury report.")} ${r.inj.r ? `Estimated return ${esc(r.inj.r)}.` : ""} Move him to an IL spot if you have one, and keep him out of your lineup.`, r.pid, 100);
-    else if (r.inj) add("⚠️", `${r.n} is ${esc(r.inj.f || r.inj.s)}`, `${esc(r.inj.c || "")} Check his status before your lineup locks.`, r.pid, 80);
-    if (r.w7?.n >= 2 && r.w30 && r.w7.min < r.w30.min * 0.85) add("📉", `${r.n}'s minutes are dropping`, `${fmt(r.w7.min)} min over the last week vs ${fmt(r.w30.min)} over the last month. Watch his role.`, r.pid, 60);
-    if (r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min * 1.15) add("📈", `${r.n}'s minutes are climbing`, `${fmt(r.w7.min)} min over the last week vs ${fmt(r.w30.min)} over the last month.`, r.pid, 40);
-    if (r.rip.add >= 2) add("🔁", `${r.n} should see more minutes`, esc(r.rip.notes.join("; ")), r.pid, 55);
+    if (st === "out") add("injury","Injury alert", `${last(r.n)} is <em>OUT</em>`, `${esc(r.inj.c || "On the injury report.")} ${r.inj.r ? `Est. return ${esc(r.inj.r)}.` : ""} Slide him to IL and fill the spot.`, r.pid, 100);
+    else if (r.inj) add("warn","Status check", `${last(r.n)}: <em>${esc(r.inj.f || r.inj.s)}</em>`, `${esc(r.inj.c || "")} Confirm before your lineup locks.`, r.pid, 85);
+    if (r.w7?.n >= 2 && r.w30 && r.w7.min < r.w30.min * 0.85) add("down","Minutes sliding", `${last(r.n)} <em>${fmt(r.w30.min,0)}→${fmt(r.w7.min,0)}</em> min`, `Down over the last week vs his 30-day average. Watch the role.`, r.pid, 60);
+    if (r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min * 1.15) add("up","Minutes surging", `${last(r.n)} <em>${fmt(r.w30.min,0)}→${fmt(r.w7.min,0)}</em> min`, `Up over the last week vs his 30-day average. Ride it.`, r.pid, 45);
+    if (r.rip.add >= 2) add("ripple","Opportunity", `${last(r.n)} <em>+${fmt(r.rip.add,1)}</em> min`, esc(r.rip.notes.join("; ")), r.pid, 55);
   }
   if (mine.length) {
-    const avgGames = mine.reduce((a,r)=>a+r.gl,0) / mine.length;
-    for (const r of mine) if (r.gl <= Math.max(1, avgGames - 2) && !(r.inj && (r.inj.s||"").toLowerCase()==="out")) add("📅", `${r.n} has only ${r.gl} game${r.gl===1?"":"s"} left this week`, `Your roster averages ${fmt(avgGames)}. If you're chasing points this week, he's the first one to think about swapping out.`, r.pid, 35);
+    const avgG = mine.reduce((a,r)=>a+r.gl,0) / mine.length;
+    mine.filter(r => r.gl <= Math.max(1, avgG - 2) && (r.inj?.s||"").toLowerCase() !== "out").forEach(r =>
+      add("sched","Light schedule", `${last(r.n)}: just <em>${r.gl}</em> game${r.gl===1?"":"s"}`, `Your roster averages ${fmt(avgG)} this week. First swap candidate if you're chasing points.`, r.pid, 35));
   }
-  // pickups: likely available + good value / rising
   const taken = new Set(S.mine.map(pidOf));
-  const open = P.filter(r => !taken.has(r.pid) && r.av.k === "open" && dayDiff(r.last, TODAY) <= 10 && !(r.inj && (r.inj.s||"").toLowerCase()==="out"));
+  const open = P.filter(r => !taken.has(r.pid) && r.av.k === "open" && dayDiff(r.last, TODAY) <= 10 && (r.inj?.s||"").toLowerCase() !== "out");
   const worst = mine.length ? Math.min(...mine.map(r => r.rest)) : 0;
-  open.slice().sort((a,b) => b.rest - a.rest).slice(0,3).forEach(r => add("🟢", `Pickup idea: ${r.n} (${r.t})`,
-    `Rostered in only ${r.av.pct}% of leagues, ${r.gl} games left this week, about ${fmt(r.rest)} fantasy points of value${mine.length && r.rest > worst ? ` — more than your lowest player (${fmt(worst)})` : ""}.`, r.pid, 50));
-  open.filter(r => r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min)-(a.w7.min-a.w30.min)).slice(0,2).forEach(r => add("🚀", `Rising role: ${r.n}`,
-    `Minutes jumped from ${fmt(r.w30.min)} to ${fmt(r.w7.min)} this week, and he's rostered in ${r.av.pct}% of leagues.`, r.pid, 45));
-  P.filter(r => !taken.has(r.pid) && r.av.chg >= 0.5 && r.av.k !== "taken").sort((a,b) => b.av.chg - a.av.chg).slice(0,2).forEach(r => add("🔥", `Everyone's grabbing ${r.n}`,
-    `% rostered up ${r.av.chg} points recently (now ${r.av.pct}%). If he's still free in your league, decide fast.`, r.pid, 42));
-  S_.sort((a,b) => b.pri - a.pri);
-  const tips = [
-    ["🎛️","Customize: league type","Points or categories? Set it in Settings so rankings and suggestions use your scoring."],
-    ["⚖️","Customize: scoring weights","If your league values stats differently (e.g. 3-pointers or double-doubles), adjust the weights in Settings."],
-    ["🆚","You could also: add this week's opponent","On the Matchup tab, add their players to see a forecast final score."],
-    ["🌨️","Think about: travel and weather","Back-to-backs, long trips and storms on travel days are flagged automatically. Turn the extras on or off in Settings."],
-    ["✨","Just for fun: astrology","Turn it on in Settings; the Accuracy tab will tell you whether it actually helps."],
-  ];
-  return `${!S.mine.length ? `<div class="card"><h2>👋 Start by building your team</h2><p>Search for your players and tap <b>+</b> to add them. No login, no Yahoo connection — it's saved only in this browser.</p><p><button class="act" data-tab="players">Find my players</button></p></div>` : ""}
-    <div class="card"><h2>Today's suggestions</h2>${S_.length ? S_.slice(0,12).map(x => `<div class="sug"><div class="ic">${x.ic}</div><div><div><b>${x.pid ? `<span class="link" data-pid="${x.pid}">${esc(x.title)}</span>` : esc(x.title)}</b> ${x.pid?availTag(x.pid):""}</div><div class="small mute">${x.why}</div></div></div>`).join("") : `<p class="mute">Nothing urgent right now.</p>`}</div>
-    <div class="card"><h2>Ideas to make it yours</h2>${tips.map(([ic,t,w]) => `<div class="sug"><div class="ic">${ic}</div><div><b>${t}</b><div class="small mute">${w}</div></div></div>`).join("")}</div>
-    <p class="small mute">% rostered is from ESPN's public fantasy data: under 50% usually means available, 75%+ almost never is. Injuries and news from ESPN; stats from NBA box scores.</p>`;
+  open.slice().sort((a,b) => b.rest - a.rest).slice(0,5).forEach(r => add("pickup","Pickup", `${esc(r.n)} <em>${fmt(r.rest,0)} pts</em> on the table`,
+    `${r.gl} games left this week · rostered in ${r.av.pct}% of leagues${mine.length && r.rest > worst ? ` · beats your lowest (${fmt(worst,0)})` : ""}.`, r.pid, 50));
+  open.filter(r => r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min)-(a.w7.min-a.w30.min)).slice(0,4).forEach(r =>
+    add("rising","Rising role", `${esc(r.n)} <em>${fmt(r.w30.min,0)}→${fmt(r.w7.min,0)}</em> min`, `Minutes jumped this week; rostered in just ${r.av.pct}% of leagues.`, r.pid, 46));
+  P.filter(r => !taken.has(r.pid) && r.av.chg >= 0.5 && r.av.k !== "taken").sort((a,b) => b.av.chg - a.av.chg).slice(0,3).forEach(r =>
+    add("hot","Trending add", `Everyone's grabbing <em>${esc(r.n)}</em>`, `% rostered up ${r.av.chg} points (now ${r.av.pct}%). If he's free in your league, move fast.`, r.pid, 42));
+  P.filter(r => r.w7?.n >= 2 && r.w30 && r.w30.fp > 15 && r.w7.fp > r.w30.fp * 1.25 && !taken.has(r.pid) && r.av.k !== "taken").sort((a,b) => b.w7.fp/b.w30.fp - a.w7.fp/a.w30.fp).slice(0,3).forEach(r =>
+    add("fire","Hot hand", `${esc(r.n)} <em>${fmt(r.w7.fp,0)} FP/g</em>`, `Last 7 days vs ${fmt(r.w30.fp,0)} over 30. ${r.av.pct != null ? `Rostered in ${r.av.pct}%.` : ""}`, r.pid, 40));
+  T.sort((a,b) => b.pri - a.pri);
+  const show = T.slice(0, 18);
+  const K_ = {injury:["#4a1414","#ff6b6b","🚑"], warn:["#43330f","#ffc94d","⚠️"], down:["#3a1d24","#ff8fa3","📉"], up:["#123526","#5ee69a","📈"], ripple:["#102f3d","#4fd1ff","🔁"],
+    sched:["#262b3a","#a9b4d0","📅"], pickup:["#0f3a24","#3fe08a","🟢"], rising:["#24184a","#b48cff","🚀"], hot:["#45200c","#ff9a3d","🔥"], fire:["#4a1a0a","#ff6a3d","🌶️"]};
+  const tile = x => { const [c1,c2,ic] = K_[x.kind];
+    return `<div class="tile" data-pid="${x.pid}" style="--c1:${c1};--c2:${c2}"><span class="kick">${x.kick}</span><div class="hl">${x.hl}</div><div class="why">${x.why}</div>
+      <div class="meta">${avatar(x.pid)}${onTeam(x.pid) ? '<span class="tag">your player</span>' : availTag(x.pid)}</div><div class="bg-ic">${ic}</div></div>`; };
+  const tips = [["League type","Points or categories — set it in Settings."],["Scoring weights","Match your league's points per stat."],
+    ["Opponent","Add them on Matchup for a forecast final."],["Travel & weather","Back-to-backs, long trips and storms are flagged."],["Astrology","Just for fun; Accuracy shows if it helps."],["Background","Pick a seasonal look in Settings."]];
+  return `${!S.mine.length ? `<div class="card"><h2>👋 Start by building your team</h2><p>Search for your players and tap <b>+</b>. No login — saved only in this browser.</p><p><button class="act" data-tab="players">Find my players</button></p></div>` : ""}
+    <div class="home"><div><div class="tiles">${show.length ? show.map(tile).join("") : `<div class="card mute">Nothing urgent right now.</div>`}</div>
+      <p class="small mute" style="margin-top:12px">% rostered from ESPN's public fantasy data: under 50% usually means available, 75%+ almost never is.</p></div>
+    <aside class="side"><h3>Make it yours</h3>${tips.map(([t,w]) => `<div class="tip"><b>${t}</b><br>${w}</div>`).join("")}<p style="margin:8px 0 0"><button class="ghost" data-tab="set" style="font-size:12px;padding:4px 8px">Open settings</button></p></aside></div>`;
 }
 
 function unmatched(list){ const u = list.filter(n => !pidOf(n)); return u.length ? `<p class="warn small">Not found in NBA data yet: ${u.map(esc).join(", ")}</p>` : ""; }
@@ -541,13 +611,14 @@ function viewTeam(){
   const rows = S.mine.map((n,i) => { const pid = pidOf(n); if (!pid) return `<tr><td>${esc(n)} <span class="tag">?</span> <a href="#" data-rm="mine:${i}" style="color:var(--down)">✕</a></td><td colspan="9" class="mute">not matched</td></tr>`;
     const p = D.logs[pid], w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), ws = windowAvg(p.g);
     const v = o => o ? (cats ? o.pts : o.fp) : null;
-    return `<tr><td><a href="#" data-rm="mine:${i}" style="color:var(--down);text-decoration:none" title="Remove">✕</a> <span class="link" data-pid="${pid}">${esc(p.n)}</span> ${injTag(injuryOf(p.n))}</td><td>${p.t}</td>
+    return `<tr><td><div class="pcell"><a href="#" data-rm="mine:${i}" style="color:var(--down);text-decoration:none;margin-right:8px" title="Remove">✕</a>${avatar(pid)}<span class="link" data-pid="${pid}">${esc(p.n)}</span>&nbsp;${injTag(injuryOf(p.n))}</div></td><td>${p.t}</td>
       <td>${fmt(w7?.min)} ${arrow(w7?.min, w30?.min, 0.06)}</td><td>${fmt(w30?.min)}</td><td>${fmt(ws?.min)}</td>
       <td>${fmt(v(w7))} ${arrow(v(w7), v(w30))}</td><td>${fmt(v(w30))}</td><td>${fmt(v(ws))}</td><td>${cats?fmt(ws?.["fg%"],3):fmt(ws?.fpm,2)}</td><td>${upcoming(p.t).length}</td></tr>`; }).join("");
-  return `<div class="card"><h2>My team — minutes & production</h2><div class="scroll"><table>
+  const th = themeStyle();
+  return `<div class="themed" style='${th.css}'><div class="banner">${th.banner}</div><div class="card"><h2>My team — minutes & production</h2><div class="scroll"><table>
     <tr><th>Player</th><th>Tm</th><th>MIN L7</th><th>L30</th><th>Szn</th><th>${cats?"PTS":"FP"} L7</th><th>L30</th><th>Szn</th><th>${cats?"FG%":"FP/min"}</th><th>G left wk</th></tr>${rows}</table></div>
     <p class="small mute">L7/L30 = games in the last 7/30 days. ▲▼ compare last 7 days with last 30. Tap a name for detail and career arc; ✕ removes.</p>
-    <p><button class="ghost" data-tab="players">+ Add players</button></p></div>`;
+    <p><button class="ghost" data-tab="players">+ Add players</button></p></div></div>`;
 }
 
 function viewTrends(){
@@ -646,6 +717,7 @@ function viewSet(){
     <label><input type="checkbox" data-t="weather" ${S.t.weather?"checked":""}> Storm-on-travel-day flag</label>
     <label><input type="checkbox" data-t="milwaukee" ${S.t.milwaukee?"checked":""}> "Snowed in, nothing else to do" home bonus (+1%)</label>
     <label><input type="checkbox" data-t="astro" ${S.t.astro?"checked":""}> Astrology bonus <span class="tag fun">for fun, ±3% max</span></label>
+    <p><label>My team background <select id="bg"><option value="auto" ${(S.bg||"auto")==="auto"?"selected":""}>Auto (changes with the season)</option>${Object.entries(THEMES).map(([k,t])=>`<option value="${k}" ${S.bg===k?"selected":""}>${t.name}</option>`).join("")}</select></label></p>
     <p class="small mute">Astrology uses each player's birth date (sun sign only) against the day's planets. The Accuracy tab shows whether it actually helps.</p></div>
   <div class="card"><h2>3 · Your data</h2>
     <p class="small mute">Everything on this page is saved only in this browser. Nothing is sent anywhere. Use these to back up or move to another device.</p>
@@ -658,6 +730,7 @@ function bindSet(){
   document.querySelectorAll('[data-w]').forEach(i => i.onchange = () => { S.w[i.dataset.w] = parseFloat(i.value)||0; POOL = null; persist(); });
   document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; POOL = null; persist();
     if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
+  document.getElementById("bg").onchange = e => { S.bg = e.target.value; persist(); };
   document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
   document.getElementById("exp").onclick = () => { const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); a.download = "courtside-settings.json"; a.click(); };
