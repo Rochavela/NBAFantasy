@@ -224,24 +224,59 @@ const arrow = (a,b,th=0.08) => (a==null||b==null||!b) ? "" : a > b*(1+th) ? '<sp
 
 // injuries
 function injuryOf(name){ const n = norm(name); return (D.injuries||[]).find(i => norm(i.n) === n); }
+// ESPN's "returnDate" is only a placeholder (usually the next day) unless the player is marked OUT long-term,
+// so the outlook is read from the report's own wording, and labeled as an estimate.
+const NUMW = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,several:3,"a few":3,"a couple of":2,"a couple":2};
+const WKD = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
+const OUTLOOK = new WeakMap();
+const shortD = k => dateOf(k).toLocaleDateString(undefined, {month:"short", day:"numeric"});
+const wkdD = k => dateOf(k).toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"});
+function injOutlook(inj){
+  if (!inj) return null; if (OUTLOOK.has(inj)) return OUTLOOK.get(inj);
+  const c = inj.c || "", f = (inj.f||"").toUpperCase(), s = (inj.s||"").toLowerCase();
+  const repK = (inj.d || "").slice(0,10).replace(/-/g,"") || TODAY;
+  const dayOn = w => { const want = WKD.indexOf(w.toLowerCase());
+    // prefer the team's actual game on that weekday, nearest after the report
+    const tg = (D.teamGames[inj.t] || []).find(g => g.sd >= addDays(repK,-1) && g.sd <= addDays(repK,8) && dateOf(g.sd).getDay() === want); if (tg) return tg.sd;
+    let k = repK; for (let i = 0; i < 7; i++, k = addDays(k,1)) if (dateOf(k).getDay() === want) return k; return null; };
+  let o = null;
+  if (f === "OFS" || /season-ending|out for the (rest of the )?season|remainder of the season/i.test(c)) o = {text:"Out for the season", until:"29991231", kind:"season"};
+  else if (/indefinitely/i.test(c)) o = {text:"Out indefinitely — no timeline given", until:null, kind:"indef"};
+  if (!o) { const m = c.match(/(?:miss|out|sidelined|re-?evaluated in|another|additional|for)\s+(?:at least\s+|approximately\s+|about\s+|roughly\s+|another\s+|an additional\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|several|a few|a couple(?: of)?)(?:\s*(?:-|to)\s*(\d+|two|three|four|five|six|seven|eight|nine|ten|twelve))?\s*(?:more\s+)?(day|week|month)s?/i);
+    if (m) { const lo = +m[1] || NUMW[m[1].toLowerCase()] || 1, hi = m[2] ? (+m[2] || NUMW[m[2].toLowerCase()]) : null, unit = {day:1, week:7, month:30}[m[3].toLowerCase()];
+      const reval = /re-?evaluat/i.test(c), atl = /at least/i.test(c), from = addDays(repK, lo*unit), to = hi ? addDays(repK, hi*unit) : null;
+      const span = `${lo}${hi?`–${hi}`:""} ${m[3].toLowerCase()}${(hi||lo) > 1 ? "s" : ""}`;
+      o = from <= TODAY ? {text:`The ${shortD(repK)} report said ${atl?"at least ":""}${span}; that window is up — could return any day, watch for an update`, until:null, kind:"stale"}
+        : {text: reval ? `Re-evaluation in ~${span} → around ${shortD(from)} at the earliest` : `Out ${atl?"at least ":"~"}${span} → ${atl?"no earlier than":"back around"} ${shortD(from)}${to?`–${shortD(to)}`:""}`, until: from, kind:"timeline"}; } }
+  if (!o) { const m = c.match(/(?:ruled out|will not play|won't play|will miss|not play)\b[^.]*?\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)/i);
+    if (m) { const k = dayOn(m[1]); o = k && k >= TODAY ? {text:`Ruled out for ${wkdD(k)} — no word beyond that`, until:k, kind:"game"} : {text:`Missed ${k?wkdD(k):m[1]} — no update since`, until:null, kind:"stale"}; } }
+  if (!o) { const m = c.match(/\b(questionable|doubtful|probable|a game-time decision|game-time decision)\b[^.]*?\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)/i);
+    if (m) { const k = dayOn(m[2]); const w = m[1].replace(/^a /,""); o = {text:`${w[0].toUpperCase()+w.slice(1)} for ${k?wkdD(k):m[2]}`, until:null, kind:"q", q:m[1].toLowerCase(), day:k}; } }
+  if (!o && /full participant|full practice|cleared/i.test(c)) o = {text:"Practicing fully — return looks close", until:null, kind:"close"};
+  if (!o && /(expected|expects|plans?|set|on track) to (return|play|be available)/i.test(c)) o = {text:"Expected back soon", until:null, kind:"close"};
+  if (!o && f === "OUT" && inj.r && inj.r.replace(/-/g,"") > addDays(TODAY, 2)) { const k = inj.r.replace(/-/g,""); o = {text:`ESPN's estimate: around ${shortD(k)}`, until:k, kind:"espn"}; }
+  if (!o) o = {text: s === "out" ? "Out — no timeline given" : "Day-to-day — no timeline given", until:null, kind:"none"};
+  o.reported = repK; OUTLOOK.set(inj, o); return o;
+}
 function healthFactor(inj, dayKey){
   if (!inj) return 1;
-  const s = (inj.s||"").toLowerCase(), f = (inj.f||"").toUpperCase();
-  if (s.includes("susp")) return 0;
-  if (s === "out" || f === "OUT" || f === "OFS") {
-    if (inj.r) { const rk = inj.r.replace(/-/g,""); return dayKey < rk ? 0 : 0.6; }
-    return f === "OFS" ? 0 : 0.1;
+  const s = (inj.s||"").toLowerCase(), o = injOutlook(inj);
+  if (s.includes("susp") || o.kind === "season" || o.kind === "indef") return 0;
+  if (o.kind === "game" && dayKey === o.until) return 0;
+  if (o.kind === "q") { if (o.day && o.day !== dayKey) return 0.85; return o.q.startsWith("doubt") ? 0.25 : o.q.startsWith("prob") ? 0.9 : 0.6; }
+  if (s === "out") {
+    if (o.until && (o.kind === "timeline" || o.kind === "espn")) return dayKey < o.until ? 0 : 0.75;
+    if (o.kind === "close") return dayKey <= TODAY ? 0.3 : 0.7;
+    return dayKey <= addDays(TODAY, 1) ? 0 : 0.6;   // out, no timeline: assume the next couple of days
   }
-  if (s.includes("doubt")) return 0.25;
-  if (s.includes("quest")) return 0.6;
-  if (s.includes("prob")) return 0.9;
-  if (s.includes("day") || f === "GTD") return 0.75;
-  return 0.9;
+  if (o.kind === "close") return 0.85;
+  return 0.75;   // day-to-day
 }
+const injLabel = inj => { const f = (inj.f||"").toUpperCase(), s = (inj.s||"").toLowerCase(); return f === "OFS" ? "Out for season" : s.includes("susp") ? "Suspended" : s === "out" ? "Out" : s.includes("day") ? "Day-to-day" : (inj.s || inj.f); };
 function injTag(inj){
   if (!inj) return "";
   const out = (inj.s||"").toLowerCase()==="out";
-  return `<span class="tag ${out?"out":"q"}" title="${esc(inj.c)}">${esc(inj.f || inj.s)}</span>`;
+  return `<span class="tag ${out?"out":"q"}" title="${esc(injOutlook(inj).text)} — ${esc(inj.c)}">${esc(injLabel(inj))}</span>`;
 }
 
 // % rostered (ESPN public, across ESPN leagues) -> availability guess
@@ -591,8 +626,8 @@ function viewHome(){
   const last = n => esc(n.split(" ").slice(-1)[0]);
   for (const r of mine) {
     const st = (r.inj?.s || "").toLowerCase();
-    if (st === "out") add("injury","Injury alert", `${last(r.n)} is <em>OUT</em>`, `${esc(r.inj.c || "On the injury report.")} ${r.inj.r ? `Est. return ${esc(r.inj.r)}.` : ""} Slide him to IL and fill the spot.`, r.pid, 100);
-    else if (r.inj) add("warn","Status check", `${last(r.n)}: <em>${esc(r.inj.f || r.inj.s)}</em>`, `${esc(r.inj.c || "")} Confirm before your lineup locks.`, r.pid, 85);
+    if (st === "out") add("injury","Injury alert", `${last(r.n)} is <em>OUT</em>`, `${esc(r.inj.c || "On the injury report.")} ${esc(injOutlook(r.inj).text)}. Slide him to IL and fill the spot.`, r.pid, 100);
+    else if (r.inj) add("warn","Status check", `${last(r.n)}: <em>${esc(injLabel(r.inj))}</em>`, `${esc(r.inj.c || "")} Confirm before your lineup locks.`, r.pid, 85);
     if (r.w7?.n >= 2 && r.w30 && r.w7.min < r.w30.min * 0.85) add("down","Minutes sliding", `${last(r.n)} <em>${fmt(r.w30.min,0)}→${fmt(r.w7.min,0)}</em> min`, `Down over the last week vs his 30-day average. Watch the role.`, r.pid, 60);
     if (r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min * 1.15) add("up","Minutes surging", `${last(r.n)} <em>${fmt(r.w30.min,0)}→${fmt(r.w7.min,0)}</em> min`, `Up over the last week vs his 30-day average. Ride it.`, r.pid, 45);
     if (r.rip.add >= 2) add("ripple","Opportunity", `${last(r.n)} <em>+${fmt(r.rip.add,1)}</em> min`, esc(r.rip.notes.join("; ")), r.pid, 55);
@@ -895,7 +930,7 @@ function buildMoves(){
   const free = P7.filter(r => !mine.includes(r.pid) && r.av.k === "open" && dayDiff(r.last, TODAY) <= 10 && !isOut(r) && r.fpg > 0);
   const swaps = [], used = new Set();
   // never suggest dropping stars (85%+ rostered) or injured players with a known return date (stash those)
-  const droppable = mine.filter(pid => { const r = byP7[pid]; return (r.av.pct ?? 0) < 85 && !(isOut(r) && r.inj?.r); });
+  const droppable = mine.filter(pid => { const r = byP7[pid]; const o = injOutlook(r.inj); return (r.av.pct ?? 0) < 85 && !(isOut(r) && o && o.until && o.until <= addDays(TODAY, 42)); });
   const weakest = droppable.sort((a,b) => val(a) - val(b)).slice(0, 4);
   for (const pid of weakest) {
     const me = byP7[pid], my = eligOf(pid);
@@ -921,7 +956,7 @@ function buildMoves(){
   const rising = free.filter(c => !used.has(c.pid) && c.w7?.n >= 2 && c.w30 && c.w7.min > c.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min) - (a.w7.min-a.w30.min))[0];
   if (rising) ideas.push({ic:"👀", kick:"Watch list", pid:rising.pid, hl:`Keep an eye on ${rising.n}`, why:`Minutes jumped ${fmt(rising.w30.min,0)} → ${fmt(rising.w7.min,0)} and he's only ${rising.av.pct}% rostered. Not a must-add yet, but roles like this can stick.`});
   const out = mine.map(pid => byP7[pid]).filter(isOut)[0];
-  if (out && out.inj?.r) ideas.push({ic:"🩹", kick:"Injury plan", pid:out.pid, hl:`${out.n} back around ${dateOf(out.inj.r.replace(/-/g,"")).toLocaleDateString(undefined,{month:"short",day:"numeric"})}`, why:`If you have an open IL spot, park him there and use the roster spot on a short-term streamer instead of dropping him.`});
+  if (out) { const o = injOutlook(out.inj); ideas.push({ic:"🩹", kick:"Injury plan", pid:out.pid, hl: o.until && o.until < "29990000" ? `${out.n}: back around ${shortD(o.until)}?` : `${out.n}: ${o.text.split(" —")[0]}`, why:`${o.text}. If you have an open IL spot, park him there and use the roster spot on a short-term streamer instead of dropping him.`}); }
   return {at: TODAY, sig: S.mine.map(pidOf).sort().join(","), swaps, ideas};
 }
 function getMoves(force){
@@ -1044,7 +1079,7 @@ function viewDetail(pid){
   const fc = forecastPlayer(p.n);
   return `<div class="card"><button class="ghost" id="back">← Back</button>
     <h2 style="margin-top:10px">${esc(p.n)} <a class="small" href="${espnUrl(pid)}" target="_blank" rel="noopener" style="color:var(--acc)">ESPN profile ↗</a> <span class="mute">${p.t} · ${esc(p.p)}</span> ${injTag(inj)}</h2>
-    ${inj ? `<p class="small">${esc(inj.x)} — ${esc(inj.c)} ${inj.r?`<span class="mute">(est. return ${esc(inj.r)})</span>`:""}</p>`:""}
+    ${inj ? `<p class="small">${esc(inj.x)} — ${esc(inj.c)} <br><span class="warn">${esc(injOutlook(inj).text)}</span> <span class="mute">· reported ${shortD(injOutlook(inj).reported)}</span></p>`:""}
     <p class="small">Model: <b>${fmt(proj?.mins)}</b> min/game${rip.add?` <span class="warn">(${rip.add>0?"+":""}${fmt(rip.add)} ripple)</span>`:""} → <b>${fmt(proj?.fpg)}</b> FP/game. ${rip.notes.map(esc).join("; ")}</p>
     <div class="scroll"><table><tr><th>Window</th><th>G</th>${cols.map(c=>`<th>${(CAT_LABEL[c]||c).toUpperCase()}</th>`).join("")}<th>FP</th></tr>
     ${w.map(([l,o]) => o ? `<tr><td>${l}</td><td>${o.n}</td>${cols.map(c=>`<td>${fmt(o[c], c.includes("%")?3:1)}</td>`).join("")}<td>${fmt(o.fp)}</td></tr>` : "").join("")}</table></div></div>
@@ -1083,7 +1118,8 @@ function newsCard(n, mineSet){
 function injCard(i, mine){
   const pid = pidOf(i.n), out = (i.s||"").toLowerCase() === "out";
   return `<div class="icard ${out?"out":"q"}"${pid?` data-pid="${pid}"`:""}><div class="ih">${pid?avatar(pid):""}<div><b>${esc(i.n)}</b><div class="sub">${esc(i.t||"")}${mine?"":" · opponent"}</div></div>
-    <span class="ist">${esc(i.f || i.s)}</span></div><div class="ib">${esc(i.x || "")}${i.x&&i.c?" — ":""}${esc(i.c || "")}</div>${i.r?`<div class="ir">Est. return <b>${dateOf(i.r.replace(/-/g,"")).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b></div>`:""}</div>`;
+    <span class="ist">${esc(injLabel(i))}</span></div><div class="ib">${esc(i.x || "")}${i.x&&i.c?" — ":""}${esc(i.c || "")}</div>
+    <div class="ir">${(() => { const o = injOutlook(i); return `<b>${esc(o.text)}</b><div class="sub">Reported ${shortD(o.reported)}${o.kind==="timeline"||o.kind==="espn"?" · estimate":""}</div>`; })()}</div></div>`;
 }
 function viewNews(){
   const mineSet = new Set(S.mine.map(norm)), all = new Set([...S.mine, ...S.opp].map(norm));
