@@ -169,10 +169,9 @@ def bios_and_career(logs, bio, career):
     today = dt.date.today().isoformat()
     n_bio = n_car = 0
     for pid in sorted(logs, key=lambda k: -len(logs[k]["g"])):
-        if pid not in bio and n_bio < 150:
-            js = get(f"{COMMON}/athletes/{pid}")
-            ath = (js or {}).get("athlete", {})
-            bio[pid] = {"dob": (ath.get("dateOfBirth") or "")[:10]}
+        if not (bio.get(pid) or {}).get("dob") and n_bio < 500:
+            js = get(f"https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/{pid}") or {}
+            bio[pid] = {"dob": (js.get("dateOfBirth") or "")[:10]}
             n_bio += 1
             time.sleep(0.15)
         c = career.get(pid)
