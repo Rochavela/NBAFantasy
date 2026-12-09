@@ -69,7 +69,7 @@ tr.bench td{background:rgba(255,255,255,.018)}tr.empty td{color:var(--mute);font
 .season h2{margin:0}
 td.dim{color:var(--mute)}
 .pj{color:#8FA6C8;font-style:italic}td.pj{color:#8FA6C8}
-.roster td:nth-child(2),.roster th:nth-child(2){text-align:left}
+.roster td:nth-child(2),.roster th:nth-child(2),.lt2 td:nth-child(2),.lt2 th:nth-child(2){text-align:left}
 html{background:var(--bg)}
 
 /* news */
@@ -549,11 +549,11 @@ function renderPlayerList(){
   L.sort((a,b) => key(b) - key(a));
   const cats = S.mode !== "points";
   const cap = PF.sort === "hot" ? `<div class="hotcap">🔥 <b>Hottest right now</b><span class="mute"> — biggest jump in production, last 7 days vs last 30</span></div>` : "";
-  el.innerHTML = `${cap}<div class="scroll"><table><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>Games · ${HZ[PF.hz].label}</th><th>${cats?"Proj MIN":`Proj FP · ${HZ[PF.hz].label}`}</th></tr>
+  el.innerHTML = `${cap}<div class="scroll"><table class="lt2"><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>Games · ${HZ[PF.hz].label}</th><th>${cats?"Proj MIN":`Proj FP · ${HZ[PF.hz].label}`}</th></tr>
     ${L.slice(0, PF.n).map(r => `<tr><td><button class="addbtn ${onTeam(r.pid)?"on":""}" data-toggle="${r.pid}" title="${onTeam(r.pid)?"Remove from":"Add to"} my team">${onTeam(r.pid)?"✓":"+"}</button></td>
       <td>${nameLink(r.pid, r.n)} <span class="mute small">${esc(r.pos)}</span> ${injTag(r.inj)}</td><td>${r.t}</td>
       <td style="text-align:left">${availTag(r.pid)}${r.av.chg ? ` <span class="small ${r.av.chg>0?"up":"down"}">${r.av.chg>0?"+":""}${r.av.chg}</span>` : ""}</td>
-      <td>${fmt(r.w7?.min)} / ${fmt(r.w30?.min)} ${arrow(r.w7?.min, r.w30?.min, 0.08)}</td><td>${fmt(cats ? r.w30?.pts : r.w30?.fp)}</td><td>${r.gl}</td><td>${fmt(cats ? r.mins : r.rest)}</td></tr>`).join("")}</table></div>
+      <td>${fmt(r.w7?.min)} / ${fmt(r.w30?.min)} ${arrow(r.w7?.min, r.w30?.min, 0.08)}</td><td>${fmt(cats ? r.w30?.pts : r.w30?.fp)}</td><td>${r.gl}</td><td>${fmt(cats ? r.mins : r.rest, PF.hz==="ros"&&!cats ? 0 : 1)}</td></tr>`).join("")}</table></div>
     ${L.length > PF.n ? `<p><button class="ghost" id="more">Show more (${L.length - PF.n} left)</button></p>` : ""}
     ${!L.length ? `<p class="mute">No players match.</p>` : ""}`;
 }
@@ -931,7 +931,7 @@ function projCard(p, pid){
     ${box("Minutes", fmt(mins,0), G.length?`${fmt(mins/G.length)} per game`:"")}${box("PTS", fmt(sum("pts"),0))}${box("REB", fmt(sum("reb"),0))}${box("AST", fmt(sum("ast"),0))}${box("STL / BLK", `${fmt(sum("stl"),0)} / ${fmt(sum("blk"),0)}`)}${box("3PM", fmt(sum("tpm"),0))}</div>`;
   let body = "";
   if (!G.length) body = `<p class="mute">No games in this window.</p>`;
-  else if (DHZ !== "ros") body = `<div class="scroll"><table><tr><th>Date</th><th>Opp</th><th>Health</th><th>Proj FP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th style="text-align:left">Flags</th></tr>
+  else if (DHZ !== "ros") body = `<div class="scroll"><table class="lt2"><tr><th>Date</th><th>Opp</th><th>Health</th><th>Proj FP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th style="text-align:left">Flags</th></tr>
     ${G.map(g => `<tr><td>${dateOf(g.sd).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"})}</td><td>${g.ctx.home?"vs":"@"} ${g.ctx.opp}</td><td>${Math.round(g.h*100)}%</td>
       <td><b>${fmt(g.fp)}</b>${S.t.astro&&ASTRO?` <span class="mute small">(${fmt(g.fpAstro)}✦)</span>`:""}</td><td>${fmt(fc.base ? Math.max(0, fc.base.mins + fc.rip.add) * g.h * g.ctx.f : 0, 0)}</td>
       <td>${fmt(g.stats.pts)}</td><td>${fmt(g.stats.reb)}</td><td>${fmt(g.stats.ast)}</td><td class="small mute" style="text-align:left">${esc(flagStr(g))}</td></tr>`).join("")}</table></div>`;
