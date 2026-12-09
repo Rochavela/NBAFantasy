@@ -113,6 +113,18 @@ html{background:var(--bg)}
 .mv-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;color:var(--acc)}.mv-gain{font:600 12px Inter,system-ui;color:var(--up)}
 .mv-why{grid-column:1/-1;margin:4px 0 0;padding-left:18px;color:#C9D3E6;font-size:13px;line-height:1.6}
 .mv-act{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.trgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-bottom:16px}
+.trc{background:linear-gradient(180deg,#101A2E,#0E1627);border:1px solid var(--line);border-radius:12px;padding:14px}
+.trc.hot{border-color:#5A4A2A;box-shadow:0 0 0 1px rgba(201,168,106,.25)}
+.trh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.trb{font:700 10px/1 Inter,system-ui;letter-spacing:.1em;text-transform:uppercase;color:#0A0F1C;background:var(--acc);padding:4px 8px;border-radius:5px;white-space:nowrap}
+.trs{display:flex;justify-content:space-between;align-items:center;margin:12px 0 10px;gap:10px}
+.trfp{text-align:right}.trfp .v{font:500 26px/1 var(--serif);color:#F2E7D0}.trfp.up .v{color:#7EE2A8}.trfp.down .v{color:#FF9B95}
+.trg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.trcell{background:#0B1324;border:1px solid var(--line);border-radius:8px;padding:6px 8px;text-align:center}
+.trcell .l{font:600 9.5px/1 Inter,system-ui;letter-spacing:.12em;color:var(--mute)}.trcell .v{font-size:15px;font-weight:600;margin:4px 0 2px;font-variant-numeric:tabular-nums}.trcell .d{font-size:10.5px;color:var(--mute)}
+.trcell.bigup{background:#0F2A1D;border-color:#2E7D55}.trcell.bigup .d{color:#7EE2A8;font-weight:700}
+.trcell.bigdn{background:#2A1518;border-color:#7A2E33}.trcell.bigdn .d{color:#FF9B95;font-weight:700}
 </style>
 </head>
 <body>
@@ -496,6 +508,7 @@ document.addEventListener("click", e => {
     if (i >= 0) { const slot = (S.slot||{})[d]; LAST_DROP = {pid:d, n:S.mine[i], i, slot}; S.mine.splice(i, 1, D.logs[a].n); if (S.slot) { delete S.slot[d]; if (slot != null && canPlay(a, slot === "BN" ? "BN" : SLOT_CFG[slot])) S.slot[a] = slot; }
       persist(); POOL = null; render(); toast(`Swapped in <b>${esc(D.logs[a].n)}</b> for ${esc(LAST_DROP.n)} <button id="undo">Undo</button>`); LAST_DROP.added = a; } return; }
   const dz = e.target.closest("[data-dhz]"); if (dz) { DHZ = dz.dataset.dhz; render(); return; }
+  const tf = e.target.closest("[data-tf]"); if (tf) { TF = tf.dataset.tf; render(); return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
   const ns = e.target.closest("[data-nsrc]"); if (ns) { NF.src = ns.dataset.nsrc; NF.n = 18; render(); return; }
@@ -1024,6 +1037,52 @@ function viewTeam(){
     <p><button class="ghost" data-tab="players">+ Add players</button></p></div>${snapCard("mine")}`;
 }
 
+let TF = "all";
+function spark(vals, w = 150, h = 34){
+  if (vals.length < 2) return "";
+  const mx = Math.max(...vals, 1), mn = Math.min(...vals, 0), sx = w / (vals.length - 1), y = v => h - 3 - (v - mn) / (mx - mn || 1) * (h - 6);
+  const pts = vals.map((v,i) => `${(i*sx).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const avg = vals.reduce((a,b)=>a+b,0) / vals.length;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="spark"><line x1="0" x2="${w}" y1="${y(avg)}" y2="${y(avg)}" stroke="#33456A" stroke-dasharray="3 3"/><polyline points="${pts}" fill="none" stroke="#C9A86A" stroke-width="2" stroke-linejoin="round"/><circle cx="${((vals.length-1)*sx).toFixed(1)}" cy="${y(vals[vals.length-1]).toFixed(1)}" r="3" fill="#F2E7D0"/></svg>`;
+}
+const TREND_STATS = [["min","MIN",3],["fp","FP",4],["pts","PTS",2],["reb","REB",1],["ast","AST",1],["stl","STL",0.5],["blk","BLK",0.5],["tpm","3PM",0.5],["to","TO",0.5]];
+function playerTrend(pid){
+  const p = D.logs[pid]; if (!p) return null;
+  // recent form = last 5 games; baseline = everything earlier this season (needs 5+ earlier games)
+  const avgRows = rows => { if (!rows.length) return null; const o = {n:rows.length, min: rows.reduce((a,r)=>a+r[5],0)/rows.length};
+    STATS.forEach(s => o[s] = rows.reduce((a,r)=>a+r[K[s]],0)/rows.length); o.fp = fp(o); return o; };
+  const w7 = avgRows(p.g.slice(-5)), w30 = avgRows(p.g.slice(0, -5)); if (!w7 || !w30 || w30.n < 5) return null;
+  const rows = TREND_STATS.map(([k,l,minAbs]) => {
+    const a = w7 ? w7[k] : null, b = w30[k];
+    const pct = (a != null && b > 0) ? (a - b) / b : (a != null && b === 0 && a > 0 ? 1 : null);
+    const big = pct != null && Math.abs(pct) >= 0.33 && Math.abs(a - b) >= minAbs;
+    const good = k === "to" ? pct < 0 : pct > 0;
+    return {k, l, a, b, pct, big, good};
+  });
+  const swing = Math.max(0, ...rows.filter(r => r.big).map(r => Math.abs(r.pct)));
+  const last = p.g.slice(-10).map(r => { const o = {}; STATS.forEach(s => o[s] = r[K[s]]); return fp(o); });
+  return {pid, p, w7, w30, rows, nBig: rows.filter(r => r.big).length, swing, last};
+}
+function playerTrends(pids){
+  let T = pids.map(playerTrend).filter(Boolean).sort((a,b) => b.nBig - a.nBig || b.swing - a.swing);
+  const nBigP = T.filter(t => t.nBig).length;
+  if (TF === "big") T = T.filter(t => t.nBig);
+  const card = t => {
+    const fpR = t.rows.find(r => r.k === "fp"), dir = fpR.pct == null ? "" : fpR.pct >= 0.1 ? "up" : fpR.pct <= -0.1 ? "down" : "";
+    return `<div class="trc ${t.nBig ? "hot" : ""}">
+      <div class="trh"><div class="pcell">${avatar(t.pid)}<div>${nameLink(t.pid, t.p.n)} ${injTag(injuryOf(t.p.n))}<div class="sub">${t.p.t} · last game ${shortD(t.p.g[t.p.g.length-1][1])}</div></div></div>
+        ${t.nBig ? `<span class="trb">${t.nBig} big swing${t.nBig>1?"s":""}</span>` : ""}</div>
+      <div class="trs"><div>${spark(t.last)}<div class="sub">Fantasy pts, last ${t.last.length} games</div></div>
+        <div class="trfp ${dir}"><div class="v">${fpR.a != null ? fmt(fpR.a) : "–"}</div><div class="sub">FP/g last 5 vs ${fmt(fpR.b)} before</div></div></div>
+      <div class="trg">${t.rows.filter(r => r.k !== "fp").map(r => `<div class="trcell ${r.big ? (r.good ? "bigup" : "bigdn") : ""}" title="Last 5 games ${r.a!=null?fmt(r.a):"–"} vs earlier this season ${fmt(r.b)}">
+        <div class="l">${r.l}</div><div class="v">${r.a != null ? fmt(r.a) : "–"}</div><div class="d">${r.pct == null ? "&nbsp;" : `${r.pct > 0 ? "▲" : r.pct < 0 ? "▼" : "●"} ${Math.abs(Math.round(r.pct*100))}%`}</div></div>`).join("")}</div></div>`;
+  };
+  const chip = (v,l) => `<button class="chip ${TF===v?"on":""}" data-tf="${v}">${l}</button>`;
+  return `<div class="sect"><h2>Player trends</h2><span class="mute small">Last 5 games vs earlier this season · ${nBigP} player${nBigP===1?"":"s"} with a 33%+ swing</span></div>
+    <div class="chips">${chip("all","All my players")}${chip("big","Only big swings (33%+)")}</div>
+    <div class="trgrid">${T.map(card).join("") || `<div class="card mute">No big swings right now.</div>`}</div>
+    <p class="small mute">Highlighted boxes moved 33% or more (green = good for you, red = bad; fewer turnovers counts as good). Tiny changes on small numbers, like 0.3 → 0.5 blocks, aren't highlighted. Uses each player's last 5 games so a quiet week (like the NBA Cup break) doesn't distort it.</p>`;
+}
 function viewTrends(){
   if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>`;
   const all = S.mine.map(pidOf).filter(Boolean);
@@ -1041,7 +1100,7 @@ function viewTrends(){
   return `<div class="card"><h2>Team trends — per night, summed across your roster</h2><div class="scroll"><table>
     <tr><th>Stat</th><th>L7</th><th>L30</th><th>Season</th></tr>${S.mode==="points"?`<tr><td>Fantasy pts</td><td>${fmt(a7.fp)} ${arrow(a7.fp,a30.fp,0.05)}</td><td>${fmt(a30.fp)}</td><td>${fmt(as.fp)}</td></tr>`:""}
     <tr><td>Minutes</td><td>${fmt(a7.min)} ${arrow(a7.min,a30.min,0.05)}</td><td>${fmt(a30.min)}</td><td>${fmt(as.min)}</td></tr>${keys.map(cell).join("")}</table></div>
-    <p class="small mute">Sums each player's per-game average, so it reflects your current roster's form, not your past weekly results.</p></div>${drivers}`;
+    <p class="small mute">Sums each player's per-game average, so it reflects your current roster's form, not your past weekly results.</p></div>${playerTrends(all)}${drivers}`;
 }
 
 let DHZ = "7d";
