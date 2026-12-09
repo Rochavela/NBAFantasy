@@ -30,7 +30,7 @@ th{color:var(--mute);font-weight:600;font-size:10.5px;letter-spacing:.1em;text-t
 .addbtn{width:30px;height:30px;border-radius:50%;border:1px solid var(--acc);background:transparent;color:var(--acc);font-size:17px;cursor:pointer;line-height:1}.addbtn.on{background:var(--acc);color:#0b0d11}
 .big{font-size:26px;font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 input,select,textarea{background:#0b0d11;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
-textarea{width:100%;min-height:110px}button.act{background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:8px 14px;font-weight:700;letter-spacing:.04em;cursor:pointer}
+textarea{width:100%;min-height:110px}.act{background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:8px 14px;font-weight:700;letter-spacing:.04em;cursor:pointer}
 button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc);border-radius:8px;padding:6px 10px;cursor:pointer}
 label{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
 a{color:var(--acc)}.link{cursor:pointer;color:var(--ink);text-decoration:underline dotted var(--mute)}
@@ -91,6 +91,10 @@ html{background:var(--bg)}
 .ib{font-size:12.5px;color:var(--mute);margin-top:8px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ir{font-size:12px;margin-top:6px;color:var(--ink)}
 .small-i .ib{-webkit-line-clamp:2}
+.snap summary{cursor:pointer;list-style:none}.snap summary::-webkit-details-marker{display:none}
+.snapres{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;margin:8px 0}
+.snapitem{display:flex;align-items:center;gap:6px;background:#0B1324;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:0}
+.snapitem .av{width:26px;height:26px;font-size:10px;margin:0}
 </style>
 </head>
 <body>
@@ -585,7 +589,7 @@ function unmatched(list){ const u = list.filter(n => !pidOf(n)); return u.length
 const flagStr = g => [...g.ctx.flags.filter(f=>f!=="@"), g.as.score>=2 ? "✨" : g.as.score<=-2 ? "☁️" : ""].filter(Boolean).join(" · ");
 
 function viewMatch(){
-  if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>`;
+  if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>${snapCard("match")}`;
   const me = S.mine.map(forecastPlayer), op = S.opp.map(forecastPlayer);
   const cats = S.mode !== "points";
   let html = "";
@@ -625,6 +629,7 @@ function viewMatch(){
       <td>${cats ? fmt(pl.base?.mins) : fmt(tot)}</td><td class="small mute" style="text-align:left">${esc(fl)}${pl.rip.notes.length?" · ripple":""}</td></tr>`; };
   const head = `<tr><th>Player</th><th>Tm</th><th>G left</th><th>${cats?"Proj MIN":"Proj FP"}</th><th style="text-align:left">Flags</th></tr>`;
   html += `<div class="card"><h2>Your players</h2>${unmatched(S.mine)}<div class="scroll"><table>${head}${me.map(row).join("")}</table></div></div>`;
+  html += snapCard("match");
   html += `<div class="card"><h2>Opponent this week ${S.opp.length?`<span class="mute small">(${S.opp.length})</span>`:""}</h2>${datalist()}
     <p><input list="allp" id="add-opp" placeholder="Type an opponent's player…" style="width:60%"> <button class="act" data-add="opp">Add</button> ${S.opp.length?`<button class="ghost" data-clear="opp">New week: clear</button>`:""}</p>
     ${op.length ? `<div class="scroll"><table>${head}${op.map(row).join("")}</table></div><p class="small">${S.opp.map((n,i)=>`${esc(n)} <a href="#" data-rm="opp:${i}" style="color:var(--down)">✕</a>`).join(" · ")}</p>` : `<p class="small mute">Optional. Add their players to get a head-to-head forecast.</p>`}</div>
@@ -717,8 +722,116 @@ function nextProj(pid){
   x.fp = fp(x); x.src = o && o["40"] ? "ESPN projection" : "Courtside model"; x.day = tg.today ? "tonight" : dateOf(tg.g.sd).toLocaleDateString(undefined,{weekday:"long"});
   return x;
 }
+
+// ---------- screenshot import (runs entirely in this browser; image never uploaded) ----------
+let OCR = null; const SNAP = {mode:null, busy:false, msg:"", found:null};
+async function loadOCR(){
+  if (window.Tesseract) return window.Tesseract;
+  await new Promise((ok,bad) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = bad; document.head.appendChild(sc); });
+  return window.Tesseract;
+}
+function lev(a, b, max){
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({length:b.length+1}, (_,i) => i);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; let best = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1]===b[j-1]?0:1)); best = Math.min(best, cur[j]); }
+    if (best > max) return max + 1; prev = cur; }
+  return prev[b.length];
+}
+let NAMEIDX = null;
+function nameIndex(){
+  if (NAMEIDX) return NAMEIDX;
+  const m = new Map();
+  for (const [pid,p] of Object.entries(D.logs)) m.set(pid, p.n);
+  for (const [pid,o] of Object.entries(D.own||{})) if (!m.has(pid) && o[3]) m.set(pid, o[3]);
+  NAMEIDX = [...m].map(([pid,n]) => { const t = norm(n).split(" "); return {pid, n, full:t.join(" "), first:t[0]||"", last:t.slice(1).join(" "), pop:(ownOf(pid)?.[0]||0)}; });
+  return NAMEIDX;
+}
+// words: [{t, x}] in reading order for one line
+function matchLine(words){
+  const out = []; const idx = nameIndex();
+  const toks = words.map(w => ({...w, n: norm(w.t)})).filter(w => w.n);
+  for (let i = 0; i < toks.length; i++) {
+    let pick = null;
+    for (const len of [2,3,1]) {
+      if (i + len > toks.length) continue;
+      const seg = toks.slice(i, i+len).map(w => w.n).join(" ");
+      const ini = len > 1 && toks[i].t.match(/^([A-Za-z])\.$/); // "D. Peterson"
+      if (len === 1 && seg.length < 8) continue;
+      let best = null, bd = 99;
+      for (const c of idx) {
+        if (ini) { if (c.first[0] !== ini[1].toLowerCase()) continue; const rest = toks.slice(i+1, i+len).map(w=>w.n).join(" ");
+          const mx = c.last.length > 6 ? 2 : 1, d = lev(rest, c.last, mx); if (d <= mx && (d < bd || (d === bd && c.pop > best.pop))) { bd = d; best = c; } continue; }
+        const mx = len === 1 ? 0 : c.full.length > 10 ? 2 : 1;
+        const target = len === 1 ? c.last : c.full;
+        if (len === 1 && target.length < 8) continue;
+        const d = lev(seg, target, mx); if (d <= mx && (d < bd || (d === bd && c.pop > best.pop))) { bd = d; best = c; }
+      }
+      if (best && (!pick || bd < pick.d)) pick = {c:best, d:bd, len};
+      if (pick && pick.d === 0) break;
+    }
+    if (pick) { out.push({pid:pick.c.pid, n:pick.c.n, x:toks[i].x, sure: pick.d === 0 && pick.len > 1}); i += pick.len - 1; }
+  }
+  return out;
+}
+async function runSnap(file, mode){
+  SNAP.mode = mode; SNAP.busy = true; SNAP.found = null; SNAP.msg = "Loading the text reader (first time takes a few seconds)…"; render();
+  try {
+    const T = await loadOCR(); const bmp = await createImageBitmap(file);
+    // sharpen for reading: upscale small images, grayscale, invert dark mode, high-contrast threshold
+    const sc = Math.min(3, Math.max(1, 2400 / bmp.width)); const cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width*sc); cv.height = Math.round(bmp.height*sc); const cx = cv.getContext("2d");
+    cx.imageSmoothingQuality = "high"; cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const id = cx.getImageData(0, 0, cv.width, cv.height), px = id.data; let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2];
+    const dark = sum / (px.length/4) < 110;
+    const gray = new Uint8ClampedArray(px.length / 4);
+    for (let i = 0, k = 0; i < px.length; i += 4, k++) { let y = 0.299*px[i] + 0.587*px[i+1] + 0.114*px[i+2]; gray[k] = dark ? 255 - y : y; }
+    const W = cv.width;
+    const variant = th => { for (let k = 0; k < gray.length; k++) { const v = th ? (gray[k] < th ? 0 : 255) : gray[k]; px[k*4] = px[k*4+1] = px[k*4+2] = v; px[k*4+3] = 255; }
+      cx.putImageData(id, 0, 0); return new Promise(r => cv.toBlob(r, "image/png")); };
+    const imgs = [await variant(175), await variant(0), await variant(215)];
+    const worker = await T.createWorker("eng", 1, {logger: m => { if (m.status === "recognizing text") { SNAP.msg = `Reading your screenshot (pass ${SNAP.pass||1} of 3)… ${Math.round(m.progress*100)}%`; const el = document.getElementById("snapmsg"); if (el) el.textContent = SNAP.msg; } }});
+    let lines = [];
+    for (let v = 0; v < imgs.length; v++) {
+      SNAP.pass = v + 1; const {data} = await worker.recognize(imgs[v]);
+      lines = lines.concat((data.lines && data.lines.length) ? data.lines.map(l => (l.words||[]).map(w => ({t:w.text, x:(w.bbox.x0+w.bbox.x1)/2})))
+        : (data.text||"").split("\n").map(l => l.split(/\s+/).map(t => ({t, x:0}))));
+    }
+    await worker.terminate();
+    const seen = new Map();
+    for (const ln of lines) for (const m of matchLine(ln)) if (!seen.has(m.pid)) seen.set(m.pid, {...m, side: mode === "match" && m.x > W/2 ? "opp" : "mine"});
+    SNAP.found = [...seen.values()]; SNAP.msg = SNAP.found.length ? `Found ${SNAP.found.length} player${SNAP.found.length>1?"s":""}. Uncheck any mistakes, then add.` : "Couldn't find any player names. Try a sharper screenshot that shows the names clearly.";
+  } catch (e) { SNAP.msg = "Couldn't read that image: " + e.message; }
+  SNAP.busy = false; render();
+}
+function snapCard(mode){
+  const here = SNAP.mode === mode;
+  const res = here && SNAP.found && SNAP.found.length ? `<div class="snapres">${SNAP.found.map((f,i) => `<label class="snapitem"><input type="checkbox" data-snapi="${i}" ${f.sure||f.side?"checked":""}> ${avatar(f.pid)} ${esc(f.n)}
+      ${mode==="match"?`<select data-snapside="${i}" class="pill ${f.side==="opp"?"bn":""}" style="width:auto;padding:4px 8px"><option value="mine" ${f.side==="mine"?"selected":""}>Mine</option><option value="opp" ${f.side==="opp"?"selected":""}>Opponent</option></select>`:""}
+      ${f.sure?"":'<span class="tag q" title="Close match — double-check">check</span>'}</label>`).join("")}</div>
+    <p><label><input type="checkbox" id="snaprep" ${mode==="mine"?"":"checked"}> Replace ${mode==="match"?"both rosters":"my current roster"}</label> <button class="act" id="snapadd">Add checked players</button> <button class="ghost" id="snapx">Cancel</button></p>` : "";
+  return `<details class="card snap" ${here?"open":""}><summary><b>📸 ${mode==="match"?"Add a matchup from a screenshot":"Add your team from a screenshot"}</b> <span class="mute small">— reads the player names for you</span></summary>
+    <p class="small mute">Take a screenshot of your ${mode==="match"?"Yahoo matchup (your team on the left)":"Yahoo roster"} — phone or computer — and choose it here. The picture is read right here in your browser; it's never uploaded or saved anywhere.</p>
+    <p><label class="act" style="display:inline-block;cursor:pointer">${SNAP.busy&&here?"Working…":"Choose screenshot"}<input type="file" accept="image/*" data-snapmode="${mode}" style="display:none" ${SNAP.busy?"disabled":""}></label> <span id="snapmsg" class="small">${here?esc(SNAP.msg):""}</span></p>${res}</details>`;
+}
+document.addEventListener("change", e => {
+  const f = e.target.closest("[data-snapmode]"); if (f && f.files[0]) { runSnap(f.files[0], f.dataset.snapmode); return; }
+  const sd = e.target.closest("[data-snapside]"); if (sd) SNAP.found[+sd.dataset.snapside].side = sd.value;
+});
+document.addEventListener("click", e => {
+  if (e.target.id === "snapx") { SNAP.found = null; SNAP.msg = ""; SNAP.mode = null; render(); }
+  if (e.target.id === "snapadd") {
+    const pick = SNAP.found.filter((f,i) => document.querySelector(`[data-snapi="${i}"]`)?.checked);
+    const rep = document.getElementById("snaprep")?.checked;
+    if (rep) { S.mine = S.mine.filter(()=>false); if (SNAP.mode === "match") S.opp = []; S.slot = {}; }
+    for (const f of pick) { const side = SNAP.mode === "match" ? f.side : "mine"; if (!S[side].some(n => pidOf(n) === f.pid)) S[side].push(D.logs[f.pid]?.n || f.n); }
+    persist(); POOL = null; SNAP.found = null; SNAP.msg = `Added ${pick.length} player${pick.length===1?"":"s"}.`; render();
+  }
+});
+
 function viewTeam(){
-  if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p><button class="act" data-tab="players">Add players</button></p></div>`;
+  if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p>Add players one by one, or let Courtside read them from a screenshot.</p><p><button class="act" data-tab="players">Add players</button></p></div>${snapCard("mine")}`;
   const L = lineup(); const per = S.period || "today";
   const pids = S.mine.map(pidOf).filter(Boolean);
   const occ = {}; for (const pid of pids) if (L[pid] !== "BN") occ[L[pid]] = pid;
@@ -756,7 +869,7 @@ function viewTeam(){
     ${rows.join("")}
     <tr class="tot"><td></td><td>Starting lineup totals${tot.pj?' <span class="pj small">(incl. projections)</span>':""}</td><td></td><td>${fmt(tot.fp,1)}</td><td class="dim">${fmt(tot.proj,1)}</td><td></td><td></td>${cols.map(c => `<td>${fmt(tot[c], per==="today"?0:1)}</td>`).join("")}<td></td></tr></table></div>
     <p class="small mute">Tap a position pill to move a player. Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?`<span class="pj">Blue-grey italic</span> = projected stats for each player's next game (ESPN's public projection, or the Courtside model when ESPN has none), adjusted for injury status. They switch to the real box score once the game is played.`:"Per-game averages."}</p>
-    <p><button class="ghost" data-tab="players">+ Add players</button></p></div>`;
+    <p><button class="ghost" data-tab="players">+ Add players</button></p></div>${snapCard("mine")}`;
 }
 
 function viewTrends(){
