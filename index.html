@@ -96,6 +96,11 @@ html{background:var(--bg)}
 .snapitem{display:flex;align-items:center;gap:6px;background:#0B1324;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:0}
 .snapitem .av{width:26px;height:26px;font-size:10px;margin:0}
 .hotcap{font-size:13px;padding:2px 2px 10px;color:#F2E7D0}.hotcap b{font:600 15px var(--serif);letter-spacing:.02em}
+.drop{background:transparent;border:1px solid #4A2328;color:#F0A3A0;border-radius:6px;padding:4px 10px;font:600 11px/1 Inter,"Segoe UI",system-ui;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.drop:hover{background:#2A1518;border-color:var(--down);color:#fff}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;pointer-events:none;background:#14213D;border:1px solid var(--acc);color:var(--ink);padding:10px 16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.2s;z-index:20;font-size:13.5px}
+#toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast button{margin-left:12px;background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -423,6 +428,8 @@ function toggleMine(pid){ const n = D.logs[pid].n; if (onTeam(pid)) S.mine = S.m
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); window.scrollTo(0,0); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
+  const dr = e.target.closest("[data-drop]"); if (dr) { dropPlayer(dr.dataset.drop); return; }
+  if (e.target.id === "undo") { if (LAST_DROP) { S.mine.splice(LAST_DROP.i, 0, LAST_DROP.n); S.slot = S.slot || {}; S.slot[LAST_DROP.pid] = LAST_DROP.slot; persist(); POOL = null; LAST_DROP = null; toast(""); render(); } return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
   const nf = e.target.closest("[data-nf]"); if (nf) { NF.cat = nf.dataset.nf; NF.n = 18; render(); return; }
@@ -832,6 +839,15 @@ document.addEventListener("click", e => {
   }
 });
 
+let LAST_DROP = null;
+function toast(html){ let t = document.getElementById("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+  t.innerHTML = html; t.className = html ? "show" : ""; clearTimeout(toast.h); if (html) toast.h = setTimeout(() => { t.className = ""; LAST_DROP = null; }, 8000); }
+function dropPlayer(pid){
+  const i = S.mine.findIndex(n => pidOf(n) === pid); if (i < 0) return;
+  LAST_DROP = {pid, n:S.mine[i], i, slot:(S.slot||{})[pid]};
+  S.mine.splice(i, 1); if (S.slot) delete S.slot[pid]; persist(); POOL = null; render();
+  toast(`Dropped <b>${esc(LAST_DROP.n)}</b> <button id="undo">Undo</button>`);
+}
 function viewTeam(){
   if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p>Add players one by one, or let Courtside read them from a screenshot.</p><p><button class="act" data-tab="players">Add players</button></p></div>${snapCard("mine")}`;
   const L = lineup(); const per = S.period || "today";
@@ -841,7 +857,7 @@ function viewTeam(){
   const tot = {fp:0, proj:0}; cols.forEach(c => tot[c] = 0);
   const row = (slotIdx, pid) => {
     const label = slotIdx === "BN" ? "BN" : SLOT_CFG[slotIdx];
-    if (!pid) return `<tr class="empty"><td><span class="pill" style="display:inline-block">${label}</span></td><td colspan="13">(Empty)</td></tr>`;
+    if (!pid) return `<tr class="empty"><td><span class="pill" style="display:inline-block">${label}</span></td><td colspan="14">(Empty)</td></tr>`;
     const p = D.logs[pid], o = ownOf(pid), st = periodStats(pid), inj = injuryOf(p.n);
     const fc = forecastPlayer(p.n), proj = fc.games.length ? fc.games[0].fp : 0;
     let show = st, pj = false;
@@ -857,7 +873,7 @@ function viewTeam(){
       ${oppCell(p.t)}<td${pjAttr}>${show ? (pj ? fmt(show.fp,1) : `<b>${fmt(show.fp, 1)}</b>`) : "–"}</td><td class="dim">${proj ? fmt(proj,1) : "–"}</td>
       <td>${o && o[4] != null ? o[4]+"%" : "–"}</td><td>${o ? o[0]+"%" : "–"}</td>
       ${cols.map(c => `<td${pjAttr}>${show ? fmt(show[c], pj ? (c==="min"?0:1) : (c==="min"||d ? d : 0)) : "–"}</td>`).join("")}
-      <td><a href="#" data-rm="mine:${S.mine.findIndex(n => pidOf(n)===pid)}" title="Remove from roster" style="color:var(--mute);text-decoration:none">✕</a></td></tr>`;
+      <td><button class="drop" data-drop="${pid}" title="Drop ${esc(p.n)} from your team">Drop</button></td></tr>`;
   };
   const rows = [];
   STARTERS.forEach(i => rows.push(row(i, occ[i])));
@@ -867,10 +883,10 @@ function viewTeam(){
   const chip = (v,l) => `<button class="chip ${per===v?"on":""}" data-period="${v}">${l}</button>`;
   return `<div class="card" style="overflow:hidden"><div class="season" style='${band.css}'><h2>Roster</h2><span class="lbl">${esc(band.label)}</span></div>
     <div class="chips"><span class="mute small" style="align-self:center;letter-spacing:.1em;text-transform:uppercase;font-size:10.5px">Stats</span>${chip("today","Today")}${chip("l7","Last 7 days")}${chip("l30","Last 30 days")}${chip("szn","Season")}</div>
-    <div class="scroll"><table class="roster"><tr><th>Pos</th><th>Player</th><th style="text-align:left">Opp</th><th>Fan Pts</th><th>Proj</th><th>% Start</th><th>% Ros</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>ST</th><th>BLK</th><th>TO</th><th></th></tr>
+    <div class="scroll"><table class="roster"><tr><th>Pos</th><th>Player</th><th style="text-align:left">Opp</th><th>Fan Pts</th><th>Proj</th><th>% Start</th><th>% Ros</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>ST</th><th>BLK</th><th>TO</th><th>Drop</th></tr>
     ${rows.join("")}
     <tr class="tot"><td></td><td>Starting lineup totals${tot.pj?' <span class="pj small">(incl. projections)</span>':""}</td><td></td><td>${fmt(tot.fp,1)}</td><td class="dim">${fmt(tot.proj,1)}</td><td></td><td></td>${cols.map(c => `<td>${fmt(tot[c], per==="today"?0:1)}</td>`).join("")}<td></td></tr></table></div>
-    <p class="small mute">Tap a position pill to move a player. Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?`<span class="pj">Blue-grey italic</span> = projected stats for each player's next game (ESPN's public projection, or the Courtside model when ESPN has none), adjusted for injury status. They switch to the real box score once the game is played.`:"Per-game averages."}</p>
+    <p class="small mute">Tap a position pill to move a player; <b>Drop</b> removes him (you can undo). Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?`<span class="pj">Blue-grey italic</span> = projected stats for each player's next game (ESPN's public projection, or the Courtside model when ESPN has none), adjusted for injury status. They switch to the real box score once the game is played.`:"Per-game averages."}</p>
     <p><button class="ghost" data-tab="players">+ Add players</button></p></div>${snapCard("mine")}`;
 }
 
