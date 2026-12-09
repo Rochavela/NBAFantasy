@@ -6,17 +6,22 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Courtside</title>
 <style>
-:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--ink:#e8eaf0;--mute:#8b93a7;--up:#3fb950;--down:#f85149;--warn:#d29922;--acc:#7aa2f7}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px}
-h1{font-size:17px;margin:0 0 6px}nav{display:flex;gap:6px;flex-wrap:wrap}
-nav button{background:var(--card);color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
-nav button.on{color:var(--ink);border-color:var(--acc)}
-main{padding:14px;max-width:1100px;margin:auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
-.card h2{font-size:15px;margin:0 0 10px}.mute{color:var(--mute)}.small{font-size:12px}
+:root{--bg:#0A0F1C;--card:#0F1729;--line:#1E2A42;--ink:#E8ECF4;--mute:#8A96AE;--up:#3DBE8B;--down:#E5605C;--warn:#D9A441;--acc:#C9A86A;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#13203B 0%,var(--bg) 60%) fixed;color:var(--ink);font:14px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgba(10,15,28,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:16px 28px 0}
+.hrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.brand{font:500 24px/1 var(--serif);letter-spacing:.2em;text-transform:uppercase;color:#F2E7D0}
+.brand small{display:block;font:600 10px/1.6 Inter,"Segoe UI",system-ui;letter-spacing:.32em;color:var(--acc);margin-top:6px}
+#upd{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+nav{display:flex;gap:28px;margin-top:12px;overflow-x:auto;scrollbar-width:none}
+nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 0 12px;color:var(--mute);cursor:pointer;font:600 11.5px/1 Inter,"Segoe UI",system-ui;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;transition:color .15s,border-color .15s}
+nav button:hover{color:var(--ink)}nav button.on{color:#F2E7D0;border-bottom-color:var(--acc)}
+nav .cnt{display:inline-block;margin-left:6px;font-size:10px;color:var(--acc);letter-spacing:0}
+main{padding:22px 28px;max-width:1240px;margin:auto}
+.card{background:linear-gradient(180deg,#101A2E,#0E1627);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px;box-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 8px 24px rgba(0,0,0,.25)}
+.card h2{font:500 18px/1.2 var(--serif);letter-spacing:.02em;margin:0 0 12px;color:#F2E7D0}.mute{color:var(--mute)}.small{font-size:12px}
 table{width:100%;border-collapse:collapse}th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th{color:var(--mute);font-weight:500;font-size:12px}td:first-child,th:first-child{text-align:left}
+th{color:var(--mute);font-weight:600;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}td{font-variant-numeric:tabular-nums}td:first-child,th:first-child{text-align:left}
 .scroll{overflow-x:auto}.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
 .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:#262b36;color:var(--mute);margin-left:4px}
 .tag.out{background:#3d1a1a;color:#ff9b95}.tag.q{background:#3a2f14;color:#f0c36b}.tag.fun{background:#2a2140;color:#c4a7ff}.tag.open{background:#123320;color:#7ee2a0}
@@ -25,7 +30,7 @@ th{color:var(--mute);font-weight:500;font-size:12px}td:first-child,th:first-chil
 .addbtn{width:30px;height:30px;border-radius:50%;border:1px solid var(--acc);background:transparent;color:var(--acc);font-size:17px;cursor:pointer;line-height:1}.addbtn.on{background:var(--acc);color:#0b0d11}
 .big{font-size:26px;font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 input,select,textarea{background:#0b0d11;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
-textarea{width:100%;min-height:110px}button.act{background:var(--acc);color:#0b0d11;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+textarea{width:100%;min-height:110px}button.act{background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:8px 14px;font-weight:700;letter-spacing:.04em;cursor:pointer}
 button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc);border-radius:8px;padding:6px 10px;cursor:pointer}
 label{display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0}
 a{color:var(--acc)}.link{cursor:pointer;color:var(--ink);text-decoration:underline dotted var(--mute)}
@@ -52,15 +57,24 @@ a{color:var(--acc)}.link{cursor:pointer;color:var(--ink);text-decoration:underli
 /* avatars */
 .av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font:800 12px/1 system-ui;color:#fff;border:2px solid;vertical-align:middle;margin-right:8px;flex:none;text-shadow:0 1px 1px rgba(0,0,0,.5)}
 .pcell{display:flex;align-items:center}
-/* seasonal court background */
-.themed{border-radius:18px;padding:28px 30px 30px;margin:-4px -4px 14px;background-color:#3a2414;background-size:auto,cover;position:relative}
-.themed .card{background:rgba(16,18,25,.8);backdrop-filter:blur(2px);box-shadow:0 10px 30px rgba(0,0,0,.45)}
-.themed .banner{display:inline-block;font:900 20px/1 "Arial Black",system-ui;letter-spacing:.08em;text-transform:uppercase;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.8);margin:22px 0 14px;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.35)}
+/* roster */
+.pill{appearance:none;-webkit-appearance:none;background:#14213D;border:1px solid #2B3B5E;color:#F2E7D0;border-radius:999px;padding:5px 0;width:60px;font:700 11.5px/1 Inter,"Segoe UI",system-ui;letter-spacing:.04em;text-align:center;text-align-last:center;cursor:pointer}
+.pill:hover{border-color:var(--acc)}.pill.bn{background:#111A2B;color:var(--mute)}.pill.il{background:#2A1518;color:#F0A3A0;border-color:#4A2328}
+tr.bench td{background:rgba(255,255,255,.018)}tr.empty td{color:var(--mute);font-style:italic}tr.tot td{border-top:1px solid #33456A;font-weight:700;color:#F2E7D0}
+.sub{font-size:11px;color:var(--mute);letter-spacing:.02em}
+.pname{color:#DCE6FA;text-decoration:none;font-weight:600}.pname:hover{color:var(--acc);text-decoration:underline}
+.info{background:none;border:0;color:var(--mute);cursor:pointer;font-size:12px;padding:0 4px}.info:hover{color:var(--acc)}
+.season{display:flex;justify-content:space-between;align-items:center;margin:-16px -18px 14px;padding:12px 18px;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}
+.season .lbl{font:600 10.5px/1 Inter,"Segoe UI",system-ui;letter-spacing:.24em;text-transform:uppercase;color:var(--acc)}
+.season h2{margin:0}
+td.dim{color:var(--mute)}
+.roster td:nth-child(2),.roster th:nth-child(2){text-align:left}
+html{background:var(--bg)}
 </style>
 </head>
 <body>
 <header>
-  <h1>🏀 Courtside <span id="upd" class="mute small"></span></h1>
+  <div class="hrow"><div class="brand">Courtside<small>Fantasy Basketball Intelligence</small></div><span id="upd" class="mute"></span></div>
   <nav id="nav"></nav>
 </header>
 <main id="main"><div class="card">Loading data…</div></main>
@@ -377,17 +391,19 @@ function parseYahoo(text, html){
 const TABS = [["home","Home"],["team","My team"],["players","Players"],["match","Matchup"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
 let TAB = "home", DETAIL = null;
 const PF = {q:"", pos:"all", av:"all", sort:"value", n:40};
-function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}${k==="team"&&S.mine.length?` <span class="mute">${S.mine.length}</span>`:""}</button>`).join(""); }
+function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}${k==="team"&&S.mine.length?`<span class="cnt">${S.mine.length}</span>`:""}</button>`).join(""); }
 const onTeam = pid => S.mine.some(n => pidOf(n) === pid);
 function toggleMine(pid){ const n = D.logs[pid].n; if (onTeam(pid)) S.mine = S.mine.filter(x => pidOf(x) !== pid); else S.mine.push(n); persist(); }
 document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); window.scrollTo(0,0); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
+  const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
   if (e.target.id === "more") { PF.n += 40; renderPlayerList(); return; }
   const rm = e.target.closest("[data-rm]"); if (rm) { e.preventDefault(); const [side,i] = rm.dataset.rm.split(":"); S[side].splice(+i,1); persist(); render(); return; }
   const ad = e.target.closest("[data-add]"); if (ad) { addTo(ad.dataset.add); return; }
   if (e.target.closest("[data-clear]")) { S.opp = []; S.score = null; S.yproj = null; persist(); render(); return; }
+  if (e.target.closest("a[href]")) return;
   const p = e.target.closest("[data-pid]"); if (p) { DETAIL = p.dataset.pid; render(); window.scrollTo(0,0); return; }
   if (e.target.id === "back") { DETAIL = null; render(); }
 });
@@ -411,6 +427,8 @@ const TEAM_C = {ATL:["#E03A3E","#C1D32F"],BOS:["#007A33","#BA9653"],BKN:["#11111
  IND:["#002D62","#FDBB30"],LAC:["#C8102E","#1D428A"],LAL:["#552583","#FDB927"],MEM:["#5D76A9","#12173F"],MIA:["#98002E","#F9A01B"],MIL:["#00471B","#EEE1C6"],
  MIN:["#0C2340","#78BE20"],NO:["#0C2340","#C8102E"],NY:["#006BB6","#F58426"],OKC:["#007AC1","#EF3B24"],ORL:["#0077C0","#C4CED4"],PHI:["#006BB6","#ED174C"],
  PHX:["#1D1160","#E56020"],POR:["#E03A3E","#111111"],SAC:["#5A2D81","#63727A"],SA:["#8A8D8F","#111111"],TOR:["#CE1141","#111111"],UTAH:["#002B5C","#F9A01B"],WSH:["#002B5C","#E31837"]};
+const espnUrl = pid => `https://www.espn.com/nba/player/_/id/${pid}`;
+const nameLink = (pid, name) => `<a class="pname" href="${espnUrl(pid)}" target="_blank" rel="noopener" title="Open ESPN profile">${esc(name)}</a><button class="info" data-pid="${pid}" title="Courtside details">ⓘ</button>`;
 function avatar(pid){
   const p = D.logs[pid]; if (!p) return "";
   const [c1,c2] = TEAM_C[p.t] || ["#333","#777"];
@@ -423,13 +441,13 @@ const glyphs = (chars, colors, size=18, n=9) => svgURI(`<svg xmlns="http://www.w
 const RAIN = svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">${[...Array(10)].map((_,i)=>{const x=(i*47)%115+3,y=(i*71)%110;return `<line x1="${x}" y1="${y}" x2="${x-5}" y2="${y+16}" stroke="#9fd3ff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>`}).join("")}</svg>`);
 const LIGHTS = svgURI(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60"><path d="M0 12 Q50 34 100 12 T200 12" fill="none" stroke="#1b5e20" stroke-width="2"/>${[["#ff3b3b",20],["#ffd54a",60],["#3bd16f",100],["#4aa8ff",140],["#ff3b3b",180]].map(([c,x])=>{const y=12+Math.sin(x/100*Math.PI)*-0+ (x%100<50?(x%100)/50*11:(100-x%100)/50*11); return `<ellipse cx="${x}" cy="${y+7}" rx="5" ry="8" fill="${c}"/><circle cx="${x}" cy="${y+7}" r="11" fill="${c}" fill-opacity=".25"/>`}).join("")}</svg>`);
 const THEMES = {
-  court:   {name:"Classic court", layers:[COURT], banner:"🏀 Game night"},
-  xmas:    {name:"Christmas", layers:[LIGHTS, glyphs(["❄"],["#ffffff","#ffe08a"],16), COURT], size:["200px 60px","160px 160px","cover"], banner:"🎄 Holiday hoops"},
-  winter:  {name:"January winter", layers:[glyphs(["❄","❅","❆"],["#ffffff","#dfefff"],18,11), `linear-gradient(rgba(30,60,110,.45),rgba(30,60,110,.45))`, COURT], banner:"❄️ Winter ball"},
-  hearts:  {name:"February hearts", layers:[glyphs(["♥"],["#ff5c8a","#ff9ab8","#ffffff"],20), `linear-gradient(rgba(120,20,60,.35),rgba(120,20,60,.35))`, COURT], banner:"💘 Hoops love"},
-  bluesnow:{name:"February blue snow", layers:[glyphs(["❄","❅","❆"],["#9fd0ff","#c9e6ff","#ffffff"],18,11), `linear-gradient(rgba(20,70,140,.5),rgba(20,70,140,.5))`, COURT], banner:"🌨️ Blue snow"},
-  rain:    {name:"March rain", layers:[RAIN, `linear-gradient(rgba(40,60,80,.5),rgba(40,60,80,.5))`, COURT], size:["120px 120px","auto","cover"], banner:"🌧️ March showers"},
-  shamrock:{name:"March shamrocks", layers:[glyphs(["☘"],["#3bd16f","#8ee59f","#2fae55"],22), `linear-gradient(rgba(10,90,40,.35),rgba(10,90,40,.35))`, COURT], banner:"☘️ March luck"},
+  court:   {name:"Classic court", layers:[COURT], banner:"Regular Season"},
+  xmas:    {name:"Christmas", layers:[LIGHTS, glyphs(["❄"],["#ffffff","#ffe08a"],16), COURT], size:["200px 60px","160px 160px","cover"], banner:"Holiday Edition ❄"},
+  winter:  {name:"January winter", layers:[glyphs(["❄","❅","❆"],["#ffffff","#dfefff"],18,11), `linear-gradient(rgba(30,60,110,.45),rgba(30,60,110,.45))`, COURT], banner:"Winter Session ❄"},
+  hearts:  {name:"February hearts", layers:[glyphs(["♥"],["#ff5c8a","#ff9ab8","#ffffff"],20), `linear-gradient(rgba(120,20,60,.35),rgba(120,20,60,.35))`, COURT], banner:"Valentine’s Edition ♥"},
+  bluesnow:{name:"February blue snow", layers:[glyphs(["❄","❅","❆"],["#9fd0ff","#c9e6ff","#ffffff"],18,11), `linear-gradient(rgba(20,70,140,.5),rgba(20,70,140,.5))`, COURT], banner:"Late Winter ❄"},
+  rain:    {name:"March rain", layers:[RAIN, `linear-gradient(rgba(40,60,80,.5),rgba(40,60,80,.5))`, COURT], size:["120px 120px","auto","cover"], banner:"Spring Showers"},
+  shamrock:{name:"March shamrocks", layers:[glyphs(["☘"],["#3bd16f","#8ee59f","#2fae55"],22), `linear-gradient(rgba(10,90,40,.35),rgba(10,90,40,.35))`, COURT], banner:"March Edition ☘"},
 };
 function autoTheme(d = new Date()){
   const m = d.getMonth()+1, day = d.getDate();
@@ -438,6 +456,12 @@ function autoTheme(d = new Date()){
   if (m === 2) return day <= 14 ? "hearts" : "bluesnow";
   if (m === 3) return day <= 14 ? "rain" : "shamrock";
   return "court";
+}
+function seasonBand(){
+  const t = THEMES[(S.bg && S.bg !== "auto") ? S.bg : autoTheme()] || THEMES.court;
+  const pat = t.layers.find(l => !l.startsWith("linear") && l !== COURT);
+  const bg = `linear-gradient(90deg,rgba(14,22,39,.96) 0%,rgba(14,22,39,.86) 55%,rgba(14,22,39,.6) 100%)${pat ? "," + pat : ""},${COURT}`;
+  return {css:`background-image:${bg};background-size:auto${pat?",120px 120px":""},cover;background-position:center`, label:t.banner};
 }
 function themeStyle(){
   const t = THEMES[(S.bg && S.bg !== "auto") ? S.bg : autoTheme()] || THEMES.court;
@@ -482,7 +506,7 @@ function renderPlayerList(){
   const cats = S.mode !== "points";
   el.innerHTML = `<div class="scroll"><table><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>G left</th><th>${cats?"Proj MIN":"Value left"}</th></tr>
     ${L.slice(0, PF.n).map(r => `<tr><td><button class="addbtn ${onTeam(r.pid)?"on":""}" data-toggle="${r.pid}" title="${onTeam(r.pid)?"Remove from":"Add to"} my team">${onTeam(r.pid)?"✓":"+"}</button></td>
-      <td><span class="link" data-pid="${r.pid}">${esc(r.n)}</span> <span class="mute small">${esc(r.pos)}</span> ${injTag(r.inj)}</td><td>${r.t}</td>
+      <td>${nameLink(r.pid, r.n)} <span class="mute small">${esc(r.pos)}</span> ${injTag(r.inj)}</td><td>${r.t}</td>
       <td style="text-align:left">${availTag(r.pid)}${r.av.chg ? ` <span class="small ${r.av.chg>0?"up":"down"}">${r.av.chg>0?"+":""}${r.av.chg}</span>` : ""}</td>
       <td>${fmt(r.w7?.min)} / ${fmt(r.w30?.min)} ${arrow(r.w7?.min, r.w30?.min, 0.08)}</td><td>${fmt(cats ? r.w30?.pts : r.w30?.fp)}</td><td>${r.gl}</td><td>${fmt(cats ? r.mins : r.rest)}</td></tr>`).join("")}</table></div>
     ${L.length > PF.n ? `<p><button class="ghost" id="more">Show more (${L.length - PF.n} left)</button></p>` : ""}
@@ -574,7 +598,7 @@ function viewMatch(){
     if (!pl.pid) return `<tr><td>${esc(pl.name)} <span class="tag">?</span></td><td colspan="4" class="mute">not matched</td></tr>`;
     const tot = pl.games.reduce((a,g)=>a+g.fp,0);
     const fl = [...new Set(pl.games.flatMap(g => flagStr(g).split(" · ").filter(Boolean)))].join(" · ");
-    return `<tr><td><span class="link" data-pid="${pl.pid}">${esc(pl.name)}</span> ${injTag(pl.inj)}</td><td>${pl.team}</td><td>${pl.games.length}</td>
+    return `<tr><td>${nameLink(pl.pid, pl.name)} ${injTag(pl.inj)}</td><td>${pl.team}</td><td>${pl.games.length}</td>
       <td>${cats ? fmt(pl.base?.mins) : fmt(tot)}</td><td class="small mute" style="text-align:left">${esc(fl)}${pl.rip.notes.length?" · ripple":""}</td></tr>`; };
   const head = `<tr><th>Player</th><th>Tm</th><th>G left</th><th>${cats?"Proj MIN":"Proj FP"}</th><th style="text-align:left">Flags</th></tr>`;
   html += `<div class="card"><h2>Your players</h2>${unmatched(S.mine)}<div class="scroll"><table>${head}${me.map(row).join("")}</table></div></div>`;
@@ -602,23 +626,102 @@ function viewStreamers(taken){
   cands.sort((a,b) => b.tot - a.tot);
   return `<div class="card"><h2>Pickup ideas — most value left this week</h2><p class="small mute">Players rostered in 75%+ of leagues are left out. Still check your own league.</p>
     <div class="scroll"><table><tr><th>Player</th><th>Tm</th><th>G left</th><th>FP/G</th><th>Rest-of-week FP</th></tr>
-    ${cands.slice(0,15).map(c => `<tr><td><span class="link" data-pid="${c.pid}">${esc(c.n)}</span> ${injTag(c.inj)} ${availTag(c.pid)}</td><td>${c.t}</td><td>${c.ng}</td><td>${fmt(c.fpg)}</td><td>${fmt(c.tot)}</td></tr>`).join("")}</table></div></div>`;
+    ${cands.slice(0,15).map(c => `<tr><td>${nameLink(c.pid, c.n)} ${injTag(c.inj)} ${availTag(c.pid)}</td><td>${c.t}</td><td>${c.ng}</td><td>${fmt(c.fpg)}</td><td>${fmt(c.tot)}</td></tr>`).join("")}</table></div></div>`;
 }
 
+const SLOT_CFG = ["PG","SG","G","SF","PF","F","C","C","Util","Util","IL"];
+const STARTERS = SLOT_CFG.map((l,i) => i).filter(i => SLOT_CFG[i] !== "IL");
+function eligOf(pid){
+  const o = ownOf(pid); let e = o && o[5] ? o[5].split(",") : [];
+  if (!e.length) { const p = (D.logs[pid]||{}).p || ""; e = ({G:["PG","SG"], F:["SF","PF"], "G-F":["SG","SF"], "F-C":["PF","C"]})[p] || (p ? [p] : []); }
+  return e;
+}
+function canPlay(pid, label){
+  const e = eligOf(pid);
+  if (["Util","BN","IL"].includes(label)) return true;
+  if (label === "G") return e.some(x => x==="PG"||x==="SG");
+  if (label === "F") return e.some(x => x==="SF"||x==="PF");
+  return e.includes(label);
+}
+function lineup(){
+  S.slot = S.slot || {};
+  const pids = S.mine.map(pidOf).filter(Boolean);
+  for (const k of Object.keys(S.slot)) if (!pids.includes(k)) delete S.slot[k];
+  const used = new Set(Object.values(S.slot).filter(v => v !== "BN").map(String));
+  const fresh = pids.filter(pid => S.slot[pid] == null);
+  const val = pid => project(D.logs[pid].g)?.fpg || 0;
+  fresh.sort((a,b) => val(b) - val(a));
+  for (const pid of fresh) {
+    const out = (injuryOf(D.logs[pid].n)?.s || "").toLowerCase() === "out";
+    let spot = "BN";
+    if (out) { const il = SLOT_CFG.indexOf("IL"); if (!used.has(String(il))) spot = il; }
+    else for (const i of STARTERS) if (!used.has(String(i)) && canPlay(pid, SLOT_CFG[i])) { spot = i; break; }
+    S.slot[pid] = spot; if (spot !== "BN") used.add(String(spot));
+  }
+  persist(); return S.slot;
+}
+function setSlot(pid, v){
+  const L = lineup(); const old = L[pid]; const nv = v === "BN" ? "BN" : +v;
+  if (nv !== "BN") { const occ = Object.keys(L).find(k => k !== pid && L[k] === nv);
+    if (occ) L[occ] = (old !== "BN" && canPlay(occ, SLOT_CFG[old])) ? old : "BN"; }
+  L[pid] = nv; persist(); render();
+}
+document.addEventListener("change", e => { const sel = e.target.closest("[data-slotpid]"); if (sel) setSlot(sel.dataset.slotpid, sel.value); });
+function todayGame(team){
+  const gs = D.teamGames[team] || [];
+  const g = gs.find(x => x.sd === TODAY); if (g) return {g, today:true};
+  const n = gs.find(x => x.sd > TODAY); return n ? {g:n, today:false} : null;
+}
+function oppCell(team){
+  const t = todayGame(team); if (!t) return `<td class="dim">–</td>`;
+  const g = t.g, home = g.h === team, opp = home ? g.a : g.h;
+  const when = t.today ? (g.st === "post" ? `F ${home?g.hs:g.as}-${home?g.as:g.hs}` : g.st === "in" ? "Live" : new Date(g.d).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))
+    : dateOf(g.sd).toLocaleDateString(undefined, {weekday:"short"});
+  return `<td style="text-align:left" class="${t.today?"":"dim"}">${home?"vs":"@"} ${opp} <span class="sub">${when}</span></td>`;
+}
+function periodStats(pid){
+  const p = D.logs[pid]; if (!p) return null;
+  if ((S.period||"today") === "today") { const r = p.g.find(x => x[1] === TODAY); if (!r) return null;
+    const o = {min:r[5]}; STATS.forEach(k => o[k] = r[K[k]]); o.fp = fp(o); return o; }
+  return windowAvg(p.g, {l7:7, l30:30, szn:null}[S.period]);
+}
 function viewTeam(){
-  if (!S.mine.length) return `<div class="card"><h2>Your team is empty</h2><p><button class="act" data-tab="players">Add players</button></p></div>`;
-  const cats = S.mode !== "points";
-  const rows = S.mine.map((n,i) => { const pid = pidOf(n); if (!pid) return `<tr><td>${esc(n)} <span class="tag">?</span> <a href="#" data-rm="mine:${i}" style="color:var(--down)">✕</a></td><td colspan="9" class="mute">not matched</td></tr>`;
-    const p = D.logs[pid], w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), ws = windowAvg(p.g);
-    const v = o => o ? (cats ? o.pts : o.fp) : null;
-    return `<tr><td><div class="pcell"><a href="#" data-rm="mine:${i}" style="color:var(--down);text-decoration:none;margin-right:8px" title="Remove">✕</a>${avatar(pid)}<span class="link" data-pid="${pid}">${esc(p.n)}</span>&nbsp;${injTag(injuryOf(p.n))}</div></td><td>${p.t}</td>
-      <td>${fmt(w7?.min)} ${arrow(w7?.min, w30?.min, 0.06)}</td><td>${fmt(w30?.min)}</td><td>${fmt(ws?.min)}</td>
-      <td>${fmt(v(w7))} ${arrow(v(w7), v(w30))}</td><td>${fmt(v(w30))}</td><td>${fmt(v(ws))}</td><td>${cats?fmt(ws?.["fg%"],3):fmt(ws?.fpm,2)}</td><td>${upcoming(p.t).length}</td></tr>`; }).join("");
-  const th = themeStyle();
-  return `<div class="themed" style='${th.css}'><div class="banner">${th.banner}</div><div class="card"><h2>My team — minutes & production</h2><div class="scroll"><table>
-    <tr><th>Player</th><th>Tm</th><th>MIN L7</th><th>L30</th><th>Szn</th><th>${cats?"PTS":"FP"} L7</th><th>L30</th><th>Szn</th><th>${cats?"FG%":"FP/min"}</th><th>G left wk</th></tr>${rows}</table></div>
-    <p class="small mute">L7/L30 = games in the last 7/30 days. ▲▼ compare last 7 days with last 30. Tap a name for detail and career arc; ✕ removes.</p>
-    <p><button class="ghost" data-tab="players">+ Add players</button></p></div></div>`;
+  if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p><button class="act" data-tab="players">Add players</button></p></div>`;
+  const L = lineup(); const per = S.period || "today";
+  const pids = S.mine.map(pidOf).filter(Boolean);
+  const occ = {}; for (const pid of pids) if (L[pid] !== "BN") occ[L[pid]] = pid;
+  const cols = ["min","pts","reb","ast","stl","blk","to"];
+  const tot = {fp:0, proj:0}; cols.forEach(c => tot[c] = 0);
+  const row = (slotIdx, pid) => {
+    const label = slotIdx === "BN" ? "BN" : SLOT_CFG[slotIdx];
+    if (!pid) return `<tr class="empty"><td><span class="pill" style="display:inline-block">${label}</span></td><td colspan="13">(Empty)</td></tr>`;
+    const p = D.logs[pid], o = ownOf(pid), st = periodStats(pid), inj = injuryOf(p.n);
+    const fc = forecastPlayer(p.n), proj = fc.games.filter(g => g.sd === TODAY).reduce((a,g) => a + g.fp, 0);
+    const starter = label !== "BN" && label !== "IL";
+    if (starter) { tot.fp += st?.fp || 0; tot.proj += proj; cols.forEach(c => tot[c] += st?.[c] || 0); }
+    const opts = [...SLOT_CFG.map((l,i) => [i,l]).filter(([i,l]) => canPlay(pid, l)), ["BN","BN"]]
+      .map(([v,l]) => `<option value="${v}" ${String(v)===String(slotIdx)?"selected":""}>${l}</option>`).join("");
+    const d = per === "today" ? 0 : 1;
+    return `<tr class="${starter?"":"bench"}"><td><select class="pill ${label==="BN"?"bn":label==="IL"?"il":""}" data-slotpid="${pid}" title="Change slot">${opts}</select></td>
+      <td><div class="pcell">${avatar(pid)}<div>${nameLink(pid, p.n)} ${injTag(inj)}<div class="sub">${p.t} – ${esc(eligOf(pid).join(",") || p.p)}</div></div></div></td>
+      ${oppCell(p.t)}<td><b>${st ? fmt(st.fp, 1) : "–"}</b></td><td class="dim">${proj ? fmt(proj,1) : "–"}</td>
+      <td>${o && o[4] != null ? o[4]+"%" : "–"}</td><td>${o ? o[0]+"%" : "–"}</td>
+      ${cols.map(c => `<td>${st ? fmt(st[c], c==="min"||d ? d : 0) : "–"}</td>`).join("")}
+      <td><a href="#" data-rm="mine:${S.mine.findIndex(n => pidOf(n)===pid)}" title="Remove from roster" style="color:var(--mute);text-decoration:none">✕</a></td></tr>`;
+  };
+  const rows = [];
+  STARTERS.forEach(i => rows.push(row(i, occ[i])));
+  pids.filter(pid => L[pid] === "BN").forEach(pid => rows.push(row("BN", pid)));
+  const il = SLOT_CFG.indexOf("IL"); rows.push(row(il, occ[il]));
+  const band = seasonBand();
+  const chip = (v,l) => `<button class="chip ${per===v?"on":""}" data-period="${v}">${l}</button>`;
+  return `<div class="card" style="overflow:hidden"><div class="season" style='${band.css}'><h2>Roster</h2><span class="lbl">${esc(band.label)}</span></div>
+    <div class="chips"><span class="mute small" style="align-self:center;letter-spacing:.1em;text-transform:uppercase;font-size:10.5px">Stats</span>${chip("today","Today")}${chip("l7","Last 7 days")}${chip("l30","Last 30 days")}${chip("szn","Season")}</div>
+    <div class="scroll"><table class="roster"><tr><th>Pos</th><th>Player</th><th style="text-align:left">Opp</th><th>Fan Pts</th><th>Proj</th><th>% Start</th><th>% Ros</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>ST</th><th>BLK</th><th>TO</th><th></th></tr>
+    ${rows.join("")}
+    <tr class="tot"><td></td><td>Starting lineup totals</td><td></td><td>${fmt(tot.fp,1)}</td><td class="dim">${fmt(tot.proj,1)}</td><td></td><td></td>${cols.map(c => `<td>${fmt(tot[c], per==="today"?0:1)}</td>`).join("")}<td></td></tr></table></div>
+    <p class="small mute">Tap a position pill to move a player. Names open ESPN profiles; ⓘ opens Courtside details. % Start / % Ros are ESPN-wide. ${per==="today"?"Today shows tonight's box score once games finish.":"Per-game averages."}</p>
+    <p><button class="ghost" data-tab="players">+ Add players</button></p></div>`;
 }
 
 function viewTrends(){
@@ -652,7 +755,7 @@ function viewDetail(pid){
   const news = (D.news||[]).filter(n => (n.a||[]).some(a => norm(a)===norm(p.n)) || norm(n.h).includes(norm(p.n))).slice(0,6);
   const fc = forecastPlayer(p.n);
   return `<div class="card"><button class="ghost" id="back">← Back</button>
-    <h2 style="margin-top:10px">${esc(p.n)} <span class="mute">${p.t} · ${esc(p.p)}</span> ${injTag(inj)}</h2>
+    <h2 style="margin-top:10px">${esc(p.n)} <a class="small" href="${espnUrl(pid)}" target="_blank" rel="noopener" style="color:var(--acc)">ESPN profile ↗</a> <span class="mute">${p.t} · ${esc(p.p)}</span> ${injTag(inj)}</h2>
     ${inj ? `<p class="small">${esc(inj.x)} — ${esc(inj.c)} ${inj.r?`<span class="mute">(est. return ${esc(inj.r)})</span>`:""}</p>`:""}
     <p class="small">Model: <b>${fmt(proj?.mins)}</b> min/game${rip.add?` <span class="warn">(${rip.add>0?"+":""}${fmt(rip.add)} ripple)</span>`:""} → <b>${fmt(proj?.fpg)}</b> FP/game. ${rip.notes.map(esc).join("; ")}</p>
     <div class="scroll"><table><tr><th>Window</th><th>G</th>${cols.map(c=>`<th>${(CAT_LABEL[c]||c).toUpperCase()}</th>`).join("")}<th>FP</th></tr>
@@ -752,7 +855,7 @@ function render(){
 (async () => {
   await loadData();
   if (!D.meta || !D.meta.updated) { document.getElementById("main").innerHTML = `<div class="card">No data yet. The scraper hasn't finished its first run — check back in a few minutes.</div>`; nav(); return; }
-  document.getElementById("upd").textContent = `· data ${new Date(D.meta.updated.replace("Z",":00Z")).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`;
+  document.getElementById("upd").textContent = `Data as of ${new Date(D.meta.updated.replace("Z",":00Z")).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`;
   if (S.t.astro) { try { await loadAstro(); } catch {} }
   render();
 })();

@@ -229,7 +229,10 @@ def ownership():
         if pct is None:
             continue
         rk = ((e.get("ratings") or {}).get("0") or {}).get("totalRanking")
-        out[str(pl.get("id"))] = [round(pct, 1), round(o.get("percentChange") or 0, 2), rk, pl.get("fullName")]
+        slots = pl.get("eligibleSlots") or []
+        elig = [n for i, n in [(0, "PG"), (1, "SG"), (2, "SF"), (3, "PF"), (4, "C")] if i in slots]
+        out[str(pl.get("id"))] = [round(pct, 1), round(o.get("percentChange") or 0, 2), rk, pl.get("fullName"),
+                                  round(o.get("percentStarted") or 0, 1), ",".join(elig)]
     return out
 
 
