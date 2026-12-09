@@ -101,6 +101,7 @@ html{background:var(--bg)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;pointer-events:none;background:#14213D;border:1px solid var(--acc);color:var(--ink);padding:10px 16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:.2s;z-index:20;font-size:13.5px}
 #toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #toast button{margin-left:12px;background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer}
+.nsrc{color:#C9D3E6;font-weight:600}.srcbox{margin:-2px 0 10px}.srcbox summary{cursor:pointer;list-style:none}
 </style>
 </head>
 <body>
@@ -432,6 +433,7 @@ document.addEventListener("click", e => {
   if (e.target.id === "undo") { if (LAST_DROP) { S.mine.splice(LAST_DROP.i, 0, LAST_DROP.n); S.slot = S.slot || {}; S.slot[LAST_DROP.pid] = LAST_DROP.slot; persist(); POOL = null; LAST_DROP = null; toast(""); render(); } return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
+  const ns = e.target.closest("[data-nsrc]"); if (ns) { NF.src = ns.dataset.nsrc; NF.n = 18; render(); return; }
   const nf = e.target.closest("[data-nf]"); if (nf) { NF.cat = nf.dataset.nf; NF.n = 18; render(); return; }
   if (e.target.id === "nmore") { NF.n += 18; render(); return; }
   if (e.target.id === "more") { PF.n += 40; renderPlayerList(); return; }
@@ -944,7 +946,12 @@ const NEWS_CATS = [
 function newsCat(n){ const t = (n.h||"") + " " + (n.s||""); for (const c of NEWS_CATS) if (c[3].test(n.h||"")) return c; for (const c of NEWS_CATS) if (c[3].test(t)) return c; return ["other","League","#8A96AE",null]; }
 function ago(iso){ if (!iso) return ""; const m = (Date.now() - new Date(iso)) / 6e4;
   return m < 60 ? `${Math.max(1,Math.round(m))}m ago` : m < 1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`; }
-const NF = {cat:"all", n:18};
+const NF = {cat:"all", src:"all", n:18};
+function mixSources(list, gap = 4){ // newest first, but no outlet twice within `gap` cards
+  const q = list.slice(), out = [], recent = [];
+  while (q.length) { let i = q.findIndex(n => !recent.includes(n.src)); if (i < 0) i = 0; const n = q.splice(i,1)[0]; out.push(n); recent.push(n.src); if (recent.length > gap) recent.shift(); }
+  return out;
+}
 function newsCard(n, mineSet){
   const [k,label,color] = newsCat(n);
   const pids = (n.a||[]).map(pidOf).filter(Boolean);
@@ -952,7 +959,7 @@ function newsCard(n, mineSet){
   return `<a class="ncard ${mineHit?"mine":""}" href="${esc(n.u)}" target="_blank" rel="noopener" style="--nc:${color}">
     <div class="nk"><span>${label}</span>${mineHit?'<span class="yours">Your player</span>':""}</div>
     <div class="nh">${esc(n.h)}</div>${n.s && n.s !== n.h ? `<div class="ns">${esc(n.s)}</div>` : ""}
-    <div class="nf"><span>${pids.slice(0,3).map(avatar).join("")}</span><span class="mute">${ago(n.p)}</span></div></a>`;
+    <div class="nf"><span>${pids.slice(0,3).map(avatar).join("")}</span><span class="mute"><b class="nsrc">${esc(n.src||"ESPN")}</b> · ${ago(n.p)}</span></div></a>`;
 }
 function injCard(i, mine){
   const pid = pidOf(i.n), out = (i.s||"").toLowerCase() === "out";
@@ -965,20 +972,23 @@ function viewNews(){
   const big = (D.injuries||[]).filter(i => !all.has(norm(i.n)) && (() => { const pid = pidOf(i.n); return pid && (ownOf(pid)?.[0] || 0) >= 60; })())
     .sort((a,b) => (ownOf(pidOf(b.n))?.[0]||0) - (ownOf(pidOf(a.n))?.[0]||0)).slice(0,8);
   const news = (D.news||[]);
-  const yours = news.filter(n => (n.a||[]).some(a => all.has(norm(a)))).slice(0,6);
+  const yours = mixSources(news.filter(n => (n.a||[]).some(a => all.has(norm(a))))).slice(0,8);
   const counts = {}; news.forEach(n => { const k = newsCat(n)[0]; counts[k] = (counts[k]||0) + 1; });
-  const list = news.filter(n => NF.cat === "all" || newsCat(n)[0] === NF.cat);
+  const srcCount = {}; news.forEach(n => { const k = n.src || "ESPN"; srcCount[k] = (srcCount[k]||0) + 1; });
+  const list = mixSources(news.filter(n => (NF.cat === "all" || newsCat(n)[0] === NF.cat) && (NF.src === "all" || (n.src||"ESPN") === NF.src)));
+  const schip = (v,l) => `<button class="chip ${NF.src===v?"on":""}" data-nsrc="${esc(v)}">${esc(l)}${v!=="all"?` <span class="mute">${srcCount[v]}</span>`:""}</button>`;
   const chip = (v,l) => `<button class="chip ${NF.cat===v?"on":""}" data-nf="${v}">${l}${v!=="all"&&counts[v]?` <span class="mute">${counts[v]}</span>`:""}</button>`;
   return `
   <div class="sect"><h2>Your injury watch</h2><span class="mute small">${inj.length ? `${inj.length} player${inj.length>1?"s":""} in your matchup` : ""}</span></div>
   ${inj.length ? `<div class="igrid">${inj.map(i => injCard(i, mineSet.has(norm(i.n)))).join("")}</div>` : `<div class="card mute">No one on your team${S.opp.length?" or your opponent's":""} is on the injury report. 🎉</div>`}
   ${yours.length ? `<div class="sect"><h2>About your players</h2></div><div class="ngrid">${yours.map(n => newsCard(n, mineSet)).join("")}</div>` : ""}
   <div class="sect"><h2>League headlines</h2></div>
-  <div class="chips">${chip("all","All")}${NEWS_CATS.map(c => chip(c[0], c[1])).join("")}${chip("other","League")}</div>
+  <div class="chips">${chip("all","All topics")}${NEWS_CATS.map(c => chip(c[0], c[1])).join("")}${chip("other","League")}</div>
+  <details class="srcbox" ${NF.src!=="all"?"open":""}><summary class="mute small">Outlets: <b style="color:var(--ink)">${NF.src==="all" ? `all ${Object.keys(srcCount).length}` : esc(NF.src)}</b> ▾</summary><div class="chips">${schip("all","All outlets")}${Object.keys(srcCount).sort((a,b)=>srcCount[b]-srcCount[a]).map(k => schip(k,k)).join("")}</div></details>
   <div class="ngrid">${list.slice(0, NF.n).map(n => newsCard(n, mineSet)).join("")}</div>
   ${list.length > NF.n ? `<p style="text-align:center"><button class="ghost" id="nmore">Show more headlines</button></p>` : ""}
   ${big.length ? `<div class="sect"><h2>Big names on the injury report</h2><span class="mute small">Rostered in 60%+ of leagues</span></div><div class="igrid small-i">${big.map(i => injCard(i, false).replace(" · opponent","")).join("")}</div>` : ""}
-  <p class="small mute">Headlines and injuries from ESPN's public feeds, refreshed with every data update. Tap a headline to read it on ESPN.</p>`;
+  <p class="small mute">Headlines from ${Object.keys(srcCount).length} outlets' public news feeds (and Google News for outlets without one); injuries from ESPN. Refreshed with every data update. Tap a card to read the full story at the source.</p>`;
 }
 
 function viewAcc(){

@@ -35,10 +35,13 @@ SOURCES = [
     ("Yardbarker", "yardbarker.com", ["https://www.yardbarker.com/rss/sport/12", "https://www.yardbarker.com/nba/rss"]),
     ("On3", "on3.com", ["https://www.on3.com/nba/feed/"]),
 ]
-TEAMS = ("NBA Hawks Celtics Nets Hornets Bulls Cavaliers Cavs Mavericks Mavs Nuggets Pistons Warriors Rockets Pacers Clippers "
-         "Lakers Grizzlies Heat Bucks Timberwolves Wolves Pelicans Knicks Thunder Magic 76ers Sixers Suns Blazers Kings Spurs "
-         "Raptors Jazz Wizards").split()
-TEAM_RE = re.compile(r"\b(" + "|".join(TEAMS) + r")\b")
+# Unambiguous NBA words, plus city+nickname for nicknames shared with other sports (Kings, Heat, Titans...)
+TEAMS = ["NBA", "Celtics", "Cavaliers", "Cavs", "Mavericks", "Mavs", "Nuggets", "Pistons", "Clippers", "Lakers", "Grizzlies",
+         "Timberwolves", "Pelicans", "Knicks", "76ers", "Sixers", "Trail Blazers", "Raptors", "Pacers",
+         "Atlanta Hawks", "Brooklyn Nets", "Charlotte Hornets", "Chicago Bulls", "Golden State Warriors", "Houston Rockets",
+         "Miami Heat", "Milwaukee Bucks", "Oklahoma City Thunder", "OKC", "Orlando Magic", "Phoenix Suns", "Portland Trail Blazers",
+         "Sacramento Kings", "San Antonio Spurs", "Utah Jazz", "Washington Wizards", "Wembanyama", "NBA Cup"]
+TEAM_RE = re.compile(r"\b(" + "|".join(re.escape(t) for t in TEAMS) + r")\b")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; Courtside/1.0; personal fantasy news reader)",
       "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5"}
 
@@ -121,7 +124,9 @@ def collect(session, player_names, per_source=25, days=5):
             except Exception:
                 pass
             time.sleep(0.2)
-        if not items:
+        def nba_count(lst):
+            return sum(1 for it in lst if TEAM_RE.search(f'{it["h"]} {it["s"]}') or (name_re and name_re.search(f'{it["h"]} {it["s"]}')))
+        if not items or nba_count(items) == 0:
             try:
                 items, used = google_news(domain, session)
                 via = "google-news" if items else None
