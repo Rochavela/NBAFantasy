@@ -25,10 +25,10 @@ ARENAS = {
 }
 
 
-def get(url, **params):
+def get(url, headers=None, **params):
     for i in range(3):
         try:
-            r = S.get(url, params=params, timeout=20)
+            r = S.get(url, params=params, headers=headers, timeout=30)
             if r.status_code == 200:
                 return r.json()
         except Exception:
@@ -219,6 +219,8 @@ def ownership():
     today = dt.date.today()
     year = today.year + 1 if today.month >= 9 else today.year
     js = get(f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/{year}/segments/0/leaguedefaults/1",
+             headers={"X-Fantasy-Filter": json.dumps({"players": {"limit": 1200,
+                 "sortPercOwned": {"sortPriority": 1, "sortAsc": False}}})},
              view="kona_player_info") or {}
     out = {}
     for e in js.get("players", []):

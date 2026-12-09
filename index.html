@@ -448,8 +448,8 @@ function viewHome(){
     `Rostered in only ${r.av.pct}% of leagues, ${r.gl} games left this week, about ${fmt(r.rest)} fantasy points of value${mine.length && r.rest > worst ? ` — more than your lowest player (${fmt(worst)})` : ""}.`, r.pid, 50));
   open.filter(r => r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min)-(a.w7.min-a.w30.min)).slice(0,2).forEach(r => add("🚀", `Rising role: ${r.n}`,
     `Minutes jumped from ${fmt(r.w30.min)} to ${fmt(r.w7.min)} this week, and he's rostered in ${r.av.pct}% of leagues.`, r.pid, 45));
-  P.filter(r => !taken.has(r.pid) && r.av.chg >= 3 && r.av.k !== "taken").sort((a,b) => b.av.chg - a.av.chg).slice(0,2).forEach(r => add("🔥", `Everyone's grabbing ${r.n}`,
-    `Up ${r.av.chg} points in % rostered recently (now ${r.av.pct}%). If he's still free in your league, decide fast.`, r.pid, 42));
+  P.filter(r => !taken.has(r.pid) && r.av.chg >= 0.5 && r.av.k !== "taken").sort((a,b) => b.av.chg - a.av.chg).slice(0,2).forEach(r => add("🔥", `Everyone's grabbing ${r.n}`,
+    `% rostered up ${r.av.chg} points recently (now ${r.av.pct}%). If he's still free in your league, decide fast.`, r.pid, 42));
   S_.sort((a,b) => b.pri - a.pri);
   const tips = [
     ["🎛️","Customize: league type","Points or categories? Set it in Settings so rankings and suggestions use your scoring."],
