@@ -214,6 +214,24 @@ def weather():
     return out
 
 
+def ownership():
+    """% rostered across ESPN fantasy leagues (public, no key). Keyed by ESPN athlete id."""
+    today = dt.date.today()
+    year = today.year + 1 if today.month >= 9 else today.year
+    js = get(f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/{year}/segments/0/leaguedefaults/1",
+             view="kona_player_info") or {}
+    out = {}
+    for e in js.get("players", []):
+        pl = e.get("player") or {}
+        o = pl.get("ownership") or {}
+        pct = o.get("percentOwned")
+        if pct is None:
+            continue
+        rk = ((e.get("ratings") or {}).get("0") or {}).get("totalRanking")
+        out[str(pl.get("id"))] = [round(pct, 1), round(o.get("percentChange") or 0, 2), rk, pl.get("fullName")]
+    return out
+
+
 def main():
     os.makedirs(DATA, exist_ok=True)
     games = scan_scoreboards(load("games.json", {}))
@@ -234,6 +252,9 @@ def main():
     save("bio.json", bio)
     save("career.json", career)
     save("weather.json", weather())
+    own = ownership()
+    if own:
+        save("own.json", own)
     save("arenas.json", ARENAS)
     save("meta.json", {"updated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
                        "games": len(games), "players": len(logs), "boxes_this_run": n})

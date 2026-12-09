@@ -19,7 +19,10 @@ table{width:100%;border-collapse:collapse}th,td{padding:6px 6px;border-bottom:1p
 th{color:var(--mute);font-weight:500;font-size:12px}td:first-child,th:first-child{text-align:left}
 .scroll{overflow-x:auto}.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}
 .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:#262b36;color:var(--mute);margin-left:4px}
-.tag.out{background:#3d1a1a;color:#ff9b95}.tag.q{background:#3a2f14;color:#f0c36b}.tag.fun{background:#2a2140;color:#c4a7ff}
+.tag.out{background:#3d1a1a;color:#ff9b95}.tag.q{background:#3a2f14;color:#f0c36b}.tag.fun{background:#2a2140;color:#c4a7ff}.tag.open{background:#123320;color:#7ee2a0}
+.sug{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.sug:last-child{border:0}.sug .ic{font-size:20px;width:26px;text-align:center}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chip{background:#0b0d11;border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:4px 10px;cursor:pointer;font:inherit;font-size:13px}.chip.on{border-color:var(--acc);color:var(--ink)}
+.addbtn{width:30px;height:30px;border-radius:50%;border:1px solid var(--acc);background:transparent;color:var(--acc);font-size:17px;cursor:pointer;line-height:1}.addbtn.on{background:var(--acc);color:#0b0d11}
 .big{font-size:26px;font-weight:600}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 input,select,textarea{background:#0b0d11;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
 textarea{width:100%;min-height:110px}button.act{background:var(--acc);color:#0b0d11;border:0;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
@@ -74,7 +77,7 @@ const fmt = (x,d=1) => (x==null||isNaN(x)) ? "–" : Number(x).toFixed(d);
 
 async function loadData(){
   const bust = "?t=" + Math.floor(Date.now()/6e5);
-  const names = ["meta","games","logs","injuries","news","bio","career","weather","arenas"];
+  const names = ["meta","games","logs","injuries","news","bio","career","weather","arenas","own"];
   const res = await Promise.all(names.map(n => fetch(`data/${n}.json${bust}`).then(r => r.ok ? r.json() : null).catch(() => null)));
   names.forEach((n,i) => D[n] = res[i] || (n==="news"||n==="injuries" ? [] : {}));
   for (const [pid,p] of Object.entries(D.logs)) {
@@ -144,6 +147,20 @@ function injTag(inj){
   if (!inj) return "";
   const out = (inj.s||"").toLowerCase()==="out";
   return `<span class="tag ${out?"out":"q"}" title="${esc(inj.c)}">${esc(inj.f || inj.s)}</span>`;
+}
+
+// % rostered (ESPN public, across ESPN leagues) -> availability guess
+const ownOf = pid => (D.own||{})[pid] || null;
+function avail(pid){
+  const o = ownOf(pid); if (!o) return {k:"unk", label:"no data", pct:null, chg:0};
+  const pct = o[0], chg = o[1];
+  const k = pct >= 75 ? "taken" : pct >= 50 ? "maybe" : "open";
+  return {k, pct, chg, label: k==="taken" ? "Taken" : k==="maybe" ? "Maybe" : "Likely available"};
+}
+function availTag(pid){
+  const a = avail(pid); if (a.k === "unk") return "";
+  const cls = a.k==="open" ? "open" : a.k==="maybe" ? "q" : "";
+  return `<span class="tag ${cls}" title="Rostered in ${a.pct}% of ESPN leagues">${a.pct}% · ${a.label}</span>`;
 }
 
 // schedule / travel / weather
@@ -332,20 +349,126 @@ function parseYahoo(text, html){
 }
 
 // ---------- views ----------
-const TABS = [["match","Matchup"],["team","My team"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
-let TAB = S.mine.length ? "match" : "set", DETAIL = null;
-function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}</button>`).join(""); }
+const TABS = [["home","Home"],["team","My team"],["players","Players"],["match","Matchup"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
+let TAB = "home", DETAIL = null;
+const PF = {q:"", pos:"all", av:"all", sort:"value", n:40};
+function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}${k==="team"&&S.mine.length?` <span class="mute">${S.mine.length}</span>`:""}</button>`).join(""); }
+const onTeam = pid => S.mine.some(n => pidOf(n) === pid);
+function toggleMine(pid){ const n = D.logs[pid].n; if (onTeam(pid)) S.mine = S.mine.filter(x => pidOf(x) !== pid); else S.mine.push(n); persist(); }
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); }
-  const p = e.target.closest("[data-pid]"); if (p) { DETAIL = p.dataset.pid; render(); window.scrollTo(0,0); }
+  const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); window.scrollTo(0,0); return; }
+  const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
+  const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
+  if (e.target.id === "more") { PF.n += 40; renderPlayerList(); return; }
+  const rm = e.target.closest("[data-rm]"); if (rm) { e.preventDefault(); const [side,i] = rm.dataset.rm.split(":"); S[side].splice(+i,1); persist(); render(); return; }
+  const ad = e.target.closest("[data-add]"); if (ad) { addTo(ad.dataset.add); return; }
+  if (e.target.closest("[data-clear]")) { S.opp = []; S.score = null; S.yproj = null; persist(); render(); return; }
+  const p = e.target.closest("[data-pid]"); if (p) { DETAIL = p.dataset.pid; render(); window.scrollTo(0,0); return; }
   if (e.target.id === "back") { DETAIL = null; render(); }
 });
+document.addEventListener("input", e => { if (e.target.id === "q") { PF.q = e.target.value; PF.n = 40; renderPlayerList(); } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id && e.target.id.startsWith("add-")) addTo(e.target.id.slice(4)); });
+document.addEventListener("change", e => {
+  const id = e.target.id; if (!["sc-me","sc-opp","yp-me","yp-opp"].includes(id)) return;
+  const v = x => { const s = document.getElementById(x).value; return s === "" ? null : parseFloat(s); };
+  const a = v("sc-me"), b = v("sc-opp"), c = v("yp-me"), d = v("yp-opp");
+  S.score = (a!=null||b!=null) ? {me:a, opp:b} : null; S.yproj = (c!=null||d!=null) ? {me:c, opp:d} : null; persist();
+});
+function addTo(side){ const inp = document.getElementById("add-"+side); const pid = pidOf(inp.value);
+  if (!pid) { inp.style.borderColor = "var(--down)"; return; }
+  if (!S[side].some(x => pidOf(x) === pid)) S[side].push(D.logs[pid].n); persist(); render(); }
+const datalist = () => `<datalist id="allp">${Object.values(D.logs).map(p=>p.n).sort().map(n=>`<option value="${esc(n)}">`).join("")}</datalist>`;
+
+// ---------- player pool (shared by Players tab + suggestions) ----------
+let POOL = null;
+function pool(){
+  if (POOL) return POOL;
+  POOL = [];
+  for (const [pid,p] of Object.entries(D.logs)) {
+    if (!p.g.length) continue;
+    const w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), fc = forecastPlayer(p.n);
+    POOL.push({pid, n:p.n, t:p.t, pos:p.p||"", w7, w30, inj:fc.inj, rip:fc.rip, gl:fc.games.length,
+      rest: fc.games.reduce((a,g)=>a+g.fp,0), fpg: fc.base?.fpg || 0, mins: fc.base?.mins || 0,
+      av: avail(pid), last: p.g[p.g.length-1][1]});
+  }
+  return POOL;
+}
+const posMatch = (pos, f) => f === "all" || pos === f || (f === "G" && /G/.test(pos)) || (f === "F" && /F/.test(pos)) || (f === "C" && /C/.test(pos));
+
+function viewPlayers(){
+  const chip = (k,v,l) => `<button class="chip ${PF[k]===v?"on":""}" data-pf="${k}:${v}">${l}</button>`;
+  return `<div class="card"><h2>Find players</h2>
+    <input id="q" placeholder="🔍 Search any NBA player or team (e.g. 'Sengun' or 'MIL')" value="${esc(PF.q)}" style="width:100%;font-size:16px;padding:10px">
+    <div class="chips">${chip("pos","all","All positions")}${chip("pos","G","Guards")}${chip("pos","F","Forwards")}${chip("pos","C","Centers")}</div>
+    <div class="chips">${chip("av","all","Everyone")}${chip("av","open","🟢 Likely available (<50%)")}${chip("av","maybe","🟡 Maybe (50–74%)")}${chip("av","taken","⚪ Taken (75%+)")}</div>
+    <div class="chips"><span class="mute small" style="align-self:center">Sort:</span>${chip("sort","value","Value left this week")}${chip("sort","fpg","FP/game")}${chip("sort","hot","Hottest (L7 vs L30)")}${chip("sort","min","Minutes rising")}${chip("sort","trend","Most added")}${chip("sort","own","% rostered")}</div>
+    <p class="small mute">% rostered comes from ESPN's public fantasy data (share of ESPN leagues where the player is on a team). It's a good guide for Yahoo too, but check your own league before counting on someone.</p></div>
+    <div class="card" id="plist"></div>`;
+}
+function renderPlayerList(){
+  const el = document.getElementById("plist"); if (!el) return;
+  const q = norm(PF.q);
+  let L = pool().filter(r => (!q || norm(r.n).includes(q) || norm(r.t) === q) && posMatch(r.pos, PF.pos) && (PF.av === "all" || r.av.k === PF.av));
+  if (!q) L = L.filter(r => dayDiff(r.last, TODAY) <= 21);
+  const hot = r => (r.w7 && r.w30 && r.w30.fp) ? r.w7.fp / r.w30.fp : 0, minUp = r => (r.w7 && r.w30) ? r.w7.min - r.w30.min : -99;
+  const key = {value: r => r.rest, fpg: r => r.fpg, hot: r => (r.w7?.n >= 2 ? hot(r) : 0), min: r => (r.w7?.n >= 2 ? minUp(r) : -99), trend: r => r.av.chg || 0, own: r => r.av.pct ?? -1}[PF.sort];
+  L.sort((a,b) => key(b) - key(a));
+  const cats = S.mode !== "points";
+  el.innerHTML = `<div class="scroll"><table><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>G left</th><th>${cats?"Proj MIN":"Value left"}</th></tr>
+    ${L.slice(0, PF.n).map(r => `<tr><td><button class="addbtn ${onTeam(r.pid)?"on":""}" data-toggle="${r.pid}" title="${onTeam(r.pid)?"Remove from":"Add to"} my team">${onTeam(r.pid)?"✓":"+"}</button></td>
+      <td><span class="link" data-pid="${r.pid}">${esc(r.n)}</span> <span class="mute small">${esc(r.pos)}</span> ${injTag(r.inj)}</td><td>${r.t}</td>
+      <td style="text-align:left">${availTag(r.pid)}${r.av.chg ? ` <span class="small ${r.av.chg>0?"up":"down"}">${r.av.chg>0?"+":""}${r.av.chg}</span>` : ""}</td>
+      <td>${fmt(r.w7?.min)} / ${fmt(r.w30?.min)} ${arrow(r.w7?.min, r.w30?.min, 0.08)}</td><td>${fmt(cats ? r.w30?.pts : r.w30?.fp)}</td><td>${r.gl}</td><td>${fmt(cats ? r.mins : r.rest)}</td></tr>`).join("")}</table></div>
+    ${L.length > PF.n ? `<p><button class="ghost" id="more">Show more (${L.length - PF.n} left)</button></p>` : ""}
+    ${!L.length ? `<p class="mute">No players match.</p>` : ""}`;
+}
+
+// ---------- Home: suggestions from public data ----------
+function viewHome(){
+  const S_ = []; const add = (ic, title, why, pid, pri) => S_.push({ic, title, why, pid, pri});
+  const P = pool(); const byPid = Object.fromEntries(P.map(r => [r.pid, r]));
+  const mine = S.mine.map(pidOf).filter(Boolean).map(pid => byPid[pid]).filter(Boolean);
+  for (const r of mine) {
+    const st = (r.inj?.s || "").toLowerCase();
+    if (st === "out") add("🚑", `${r.n} is out`, `${esc(r.inj.c || "On the injury report.")} ${r.inj.r ? `Estimated return ${esc(r.inj.r)}.` : ""} Move him to an IL spot if you have one, and keep him out of your lineup.`, r.pid, 100);
+    else if (r.inj) add("⚠️", `${r.n} is ${esc(r.inj.f || r.inj.s)}`, `${esc(r.inj.c || "")} Check his status before your lineup locks.`, r.pid, 80);
+    if (r.w7?.n >= 2 && r.w30 && r.w7.min < r.w30.min * 0.85) add("📉", `${r.n}'s minutes are dropping`, `${fmt(r.w7.min)} min over the last week vs ${fmt(r.w30.min)} over the last month. Watch his role.`, r.pid, 60);
+    if (r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min * 1.15) add("📈", `${r.n}'s minutes are climbing`, `${fmt(r.w7.min)} min over the last week vs ${fmt(r.w30.min)} over the last month.`, r.pid, 40);
+    if (r.rip.add >= 2) add("🔁", `${r.n} should see more minutes`, esc(r.rip.notes.join("; ")), r.pid, 55);
+  }
+  if (mine.length) {
+    const avgGames = mine.reduce((a,r)=>a+r.gl,0) / mine.length;
+    for (const r of mine) if (r.gl <= Math.max(1, avgGames - 2) && !(r.inj && (r.inj.s||"").toLowerCase()==="out")) add("📅", `${r.n} has only ${r.gl} game${r.gl===1?"":"s"} left this week`, `Your roster averages ${fmt(avgGames)}. If you're chasing points this week, he's the first one to think about swapping out.`, r.pid, 35);
+  }
+  // pickups: likely available + good value / rising
+  const taken = new Set(S.mine.map(pidOf));
+  const open = P.filter(r => !taken.has(r.pid) && r.av.k === "open" && dayDiff(r.last, TODAY) <= 10 && !(r.inj && (r.inj.s||"").toLowerCase()==="out"));
+  const worst = mine.length ? Math.min(...mine.map(r => r.rest)) : 0;
+  open.slice().sort((a,b) => b.rest - a.rest).slice(0,3).forEach(r => add("🟢", `Pickup idea: ${r.n} (${r.t})`,
+    `Rostered in only ${r.av.pct}% of leagues, ${r.gl} games left this week, about ${fmt(r.rest)} fantasy points of value${mine.length && r.rest > worst ? ` — more than your lowest player (${fmt(worst)})` : ""}.`, r.pid, 50));
+  open.filter(r => r.w7?.n >= 2 && r.w30 && r.w7.min > r.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min)-(a.w7.min-a.w30.min)).slice(0,2).forEach(r => add("🚀", `Rising role: ${r.n}`,
+    `Minutes jumped from ${fmt(r.w30.min)} to ${fmt(r.w7.min)} this week, and he's rostered in ${r.av.pct}% of leagues.`, r.pid, 45));
+  P.filter(r => !taken.has(r.pid) && r.av.chg >= 3 && r.av.k !== "taken").sort((a,b) => b.av.chg - a.av.chg).slice(0,2).forEach(r => add("🔥", `Everyone's grabbing ${r.n}`,
+    `Up ${r.av.chg} points in % rostered recently (now ${r.av.pct}%). If he's still free in your league, decide fast.`, r.pid, 42));
+  S_.sort((a,b) => b.pri - a.pri);
+  const tips = [
+    ["🎛️","Customize: league type","Points or categories? Set it in Settings so rankings and suggestions use your scoring."],
+    ["⚖️","Customize: scoring weights","If your league values stats differently (e.g. 3-pointers or double-doubles), adjust the weights in Settings."],
+    ["🆚","You could also: add this week's opponent","On the Matchup tab, add their players to see a forecast final score."],
+    ["🌨️","Think about: travel and weather","Back-to-backs, long trips and storms on travel days are flagged automatically. Turn the extras on or off in Settings."],
+    ["✨","Just for fun: astrology","Turn it on in Settings; the Accuracy tab will tell you whether it actually helps."],
+  ];
+  return `${!S.mine.length ? `<div class="card"><h2>👋 Start by building your team</h2><p>Search for your players and tap <b>+</b> to add them. No login, no Yahoo connection — it's saved only in this browser.</p><p><button class="act" data-tab="players">Find my players</button></p></div>` : ""}
+    <div class="card"><h2>Today's suggestions</h2>${S_.length ? S_.slice(0,12).map(x => `<div class="sug"><div class="ic">${x.ic}</div><div><div><b>${x.pid ? `<span class="link" data-pid="${x.pid}">${esc(x.title)}</span>` : esc(x.title)}</b> ${x.pid?availTag(x.pid):""}</div><div class="small mute">${x.why}</div></div></div>`).join("") : `<p class="mute">Nothing urgent right now.</p>`}</div>
+    <div class="card"><h2>Ideas to make it yours</h2>${tips.map(([ic,t,w]) => `<div class="sug"><div class="ic">${ic}</div><div><b>${t}</b><div class="small mute">${w}</div></div></div>`).join("")}</div>
+    <p class="small mute">% rostered is from ESPN's public fantasy data: under 50% usually means available, 75%+ almost never is. Injuries and news from ESPN; stats from NBA box scores.</p>`;
+}
 
 function unmatched(list){ const u = list.filter(n => !pidOf(n)); return u.length ? `<p class="warn small">Not found in NBA data yet: ${u.map(esc).join(", ")}</p>` : ""; }
 const flagStr = g => [...g.ctx.flags.filter(f=>f!=="@"), g.as.score>=2 ? "✨" : g.as.score<=-2 ? "☁️" : ""].filter(Boolean).join(" · ");
 
 function viewMatch(){
-  if (!S.mine.length) return `<div class="card">Add your roster in <b>Settings</b> first.</div>`;
+  if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>`;
   const me = S.mine.map(forecastPlayer), op = S.opp.map(forecastPlayer);
   const cats = S.mode !== "points";
   let html = "";
@@ -363,9 +486,9 @@ function viewMatch(){
       <div class="small mute">now ${fmt(cur.me)} + ${fmt(a.total)} from ${a.games} games left</div></div>
       <div><div class="mute small">Opponent — forecast final</div><div class="big">${fmt(fb)}</div>
       <div class="small mute">now ${fmt(cur.opp)} + ${fmt(b.total)} from ${b.games} games left</div></div>
-      <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "type it in Settings"}</div>
+      <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "optional, below"}</div>
       <div class="small mute">benchmark to beat</div></div></div>
-      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. ${S.score ? "Current score is the one you typed in Settings." : "Current score is added up from box scores (assumes everyone who played was started); type Yahoo's exact score in Settings if you want it precise."}</p></div>`;
+      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. ${S.score ? "Current score is the one you typed below." : "Current score is added up from box scores (assumes everyone who played was started); add Yahoo's exact score below if you want it precise."}</p></div>`;
   } else {
     const list = S.mode === "cat7" ? CATS7 : CATS9;
     const a = weekCats(me, S.t.astro && ASTRO), b = weekCats(op, S.t.astro && ASTRO);
@@ -385,7 +508,14 @@ function viewMatch(){
       <td>${cats ? fmt(pl.base?.mins) : fmt(tot)}</td><td class="small mute" style="text-align:left">${esc(fl)}${pl.rip.notes.length?" · ripple":""}</td></tr>`; };
   const head = `<tr><th>Player</th><th>Tm</th><th>G left</th><th>${cats?"Proj MIN":"Proj FP"}</th><th style="text-align:left">Flags</th></tr>`;
   html += `<div class="card"><h2>Your players</h2>${unmatched(S.mine)}<div class="scroll"><table>${head}${me.map(row).join("")}</table></div></div>`;
-  if (op.length) html += `<div class="card"><h2>Opponent</h2>${unmatched(S.opp)}<div class="scroll"><table>${head}${op.map(row).join("")}</table></div></div>`;
+  html += `<div class="card"><h2>Opponent this week ${S.opp.length?`<span class="mute small">(${S.opp.length})</span>`:""}</h2>${datalist()}
+    <p><input list="allp" id="add-opp" placeholder="Type an opponent's player…" style="width:60%"> <button class="act" data-add="opp">Add</button> ${S.opp.length?`<button class="ghost" data-clear="opp">New week: clear</button>`:""}</p>
+    ${op.length ? `<div class="scroll"><table>${head}${op.map(row).join("")}</table></div><p class="small">${S.opp.map((n,i)=>`${esc(n)} <a href="#" data-rm="opp:${i}" style="color:var(--down)">✕</a>`).join(" · ")}</p>` : `<p class="small mute">Optional. Add their players to get a head-to-head forecast.</p>`}</div>
+    <details class="card"><summary class="mute">Have Yahoo's exact score? (optional)</summary><p class="small mute">Otherwise the score is added up from box scores, assuming everyone who played was started.</p>
+    <label>Me <input type="number" step="0.01" id="sc-me" style="width:100px" value="${S.score?.me ?? ""}"></label>
+    <label>Opponent <input type="number" step="0.01" id="sc-opp" style="width:100px" value="${S.score?.opp ?? ""}"></label>
+    <label>Yahoo proj me <input type="number" step="0.01" id="yp-me" style="width:100px" value="${S.yproj?.me ?? ""}"></label>
+    <label>Yahoo proj opp <input type="number" step="0.01" id="yp-opp" style="width:100px" value="${S.yproj?.opp ?? ""}"></label></details>`;
   html += viewStreamers(new Set([...me,...op].map(p=>p.pid)));
   return html;
 }
@@ -393,34 +523,35 @@ function viewMatch(){
 function viewStreamers(taken){
   const cands = [];
   for (const [pid,p] of Object.entries(D.logs)) {
-    if (taken.has(pid) || p.g.length < 3) continue;
+    if (taken.has(pid) || p.g.length < 3 || avail(pid).k === "taken") continue;
     const last = p.g[p.g.length-1]; if (dayDiff(last[1], TODAY) > 10) continue;
     const ng = upcoming(p.t).length; if (!ng) continue;
     const f = forecastPlayer(p.n); const tot = f.games.reduce((a,g)=>a+g.fp,0);
     if (tot > 0) cands.push({pid, n:p.n, t:p.t, ng, tot, inj:f.inj, fpg: f.base?.fpg});
   }
   cands.sort((a,b) => b.tot - a.tot);
-  return `<div class="card"><h2>Pickup ideas — most value left this week</h2><p class="small mute">The tool can't see who's available in your league, so check each one on Yahoo.</p>
+  return `<div class="card"><h2>Pickup ideas — most value left this week</h2><p class="small mute">Players rostered in 75%+ of leagues are left out. Still check your own league.</p>
     <div class="scroll"><table><tr><th>Player</th><th>Tm</th><th>G left</th><th>FP/G</th><th>Rest-of-week FP</th></tr>
-    ${cands.slice(0,15).map(c => `<tr><td><span class="link" data-pid="${c.pid}">${esc(c.n)}</span> ${injTag(c.inj)}</td><td>${c.t}</td><td>${c.ng}</td><td>${fmt(c.fpg)}</td><td>${fmt(c.tot)}</td></tr>`).join("")}</table></div></div>`;
+    ${cands.slice(0,15).map(c => `<tr><td><span class="link" data-pid="${c.pid}">${esc(c.n)}</span> ${injTag(c.inj)} ${availTag(c.pid)}</td><td>${c.t}</td><td>${c.ng}</td><td>${fmt(c.fpg)}</td><td>${fmt(c.tot)}</td></tr>`).join("")}</table></div></div>`;
 }
 
 function viewTeam(){
-  if (!S.mine.length) return `<div class="card">Add your roster in Settings first.</div>`;
+  if (!S.mine.length) return `<div class="card"><h2>Your team is empty</h2><p><button class="act" data-tab="players">Add players</button></p></div>`;
   const cats = S.mode !== "points";
-  const rows = S.mine.map(n => { const pid = pidOf(n); if (!pid) return `<tr><td>${esc(n)} <span class="tag">?</span></td><td colspan="9" class="mute">not matched</td></tr>`;
+  const rows = S.mine.map((n,i) => { const pid = pidOf(n); if (!pid) return `<tr><td>${esc(n)} <span class="tag">?</span> <a href="#" data-rm="mine:${i}" style="color:var(--down)">✕</a></td><td colspan="9" class="mute">not matched</td></tr>`;
     const p = D.logs[pid], w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), ws = windowAvg(p.g);
     const v = o => o ? (cats ? o.pts : o.fp) : null;
-    return `<tr><td><span class="link" data-pid="${pid}">${esc(p.n)}</span> ${injTag(injuryOf(p.n))}</td><td>${p.t}</td>
+    return `<tr><td><a href="#" data-rm="mine:${i}" style="color:var(--down);text-decoration:none" title="Remove">✕</a> <span class="link" data-pid="${pid}">${esc(p.n)}</span> ${injTag(injuryOf(p.n))}</td><td>${p.t}</td>
       <td>${fmt(w7?.min)} ${arrow(w7?.min, w30?.min, 0.06)}</td><td>${fmt(w30?.min)}</td><td>${fmt(ws?.min)}</td>
       <td>${fmt(v(w7))} ${arrow(v(w7), v(w30))}</td><td>${fmt(v(w30))}</td><td>${fmt(v(ws))}</td><td>${cats?fmt(ws?.["fg%"],3):fmt(ws?.fpm,2)}</td><td>${upcoming(p.t).length}</td></tr>`; }).join("");
   return `<div class="card"><h2>My team — minutes & production</h2><div class="scroll"><table>
     <tr><th>Player</th><th>Tm</th><th>MIN L7</th><th>L30</th><th>Szn</th><th>${cats?"PTS":"FP"} L7</th><th>L30</th><th>Szn</th><th>${cats?"FG%":"FP/min"}</th><th>G left wk</th></tr>${rows}</table></div>
-    <p class="small mute">L7/L30 = games in the last 7/30 days. ▲▼ compare last 7 days with last 30. Tap a name for detail and career arc.</p></div>`;
+    <p class="small mute">L7/L30 = games in the last 7/30 days. ▲▼ compare last 7 days with last 30. Tap a name for detail and career arc; ✕ removes.</p>
+    <p><button class="ghost" data-tab="players">+ Add players</button></p></div>`;
 }
 
 function viewTrends(){
-  if (!S.mine.length) return `<div class="card">Add your roster in Settings first.</div>`;
+  if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>`;
   const all = S.mine.map(pidOf).filter(Boolean);
   const keys = S.mode === "points" ? ["pts","reb","ast","stl","blk","to"] : (S.mode==="cat7"?CATS7:CATS9);
   const agg = days => { const o = {}; keys.forEach(k => o[k]=0); let fpT=0, minT=0;
@@ -511,47 +642,23 @@ function viewSet(){
     <label><input type="radio" name="mode" value="cat7" ${S.mode==="cat7"?"checked":""}> Categories (7-cat: no FT%, no TO)</label>
     <div ${S.mode!=="points"?'style="display:none"':""}><p class="small mute">Points per stat:</p>${w}</div>
     <p><label>Starting slots per day <input type="number" id="slots" min="1" max="15" style="width:60px" value="${S.slots}"></label></p></div>
-  <div class="card"><h2>2 · Rosters</h2>
-    <p class="small mute">Start typing a name and pick it from the list. Only real NBA players can be added, so there's nothing to misread. Update it when you or your opponent make a move.</p>
-    <datalist id="allp">${Object.values(D.logs).map(p=>p.n).sort().map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
-    <div class="grid">${["mine","opp"].map(side => `<div><div class="small mute">${side==="mine"?"My team":"Opponent this week"} (${S[side].length})</div>
-      <p><input list="allp" id="add-${side}" placeholder="Add player…" style="width:70%"> <button class="act" data-add="${side}">Add</button></p>
-      ${S[side].map((n,i) => `<div class="small" style="padding:3px 0">${esc(n)} ${pidOf(n)?"":'<span class="tag">not found</span>'} <a href="#" data-rm="${side}:${i}" style="color:var(--down)">✕</a></div>`).join("")}
-      ${side==="opp"&&S.opp.length?`<p><button class="ghost" data-clear="opp">Clear opponent (new week)</button></p>`:""}</div>`).join("")}</div></div>
-  <div class="card"><h2>Score (optional)</h2>
-    <p class="small mute">Courtside adds up this week's points from box scores on its own, assuming everyone who played was started. For the exact number, type Yahoo's current score here; clear it at the start of each week.</p>
-    <label>Me <input type="number" step="0.01" id="sc-me" style="width:100px" value="${S.score?.me ?? ""}"></label>
-    <label>Opponent <input type="number" step="0.01" id="sc-opp" style="width:100px" value="${S.score?.opp ?? ""}"></label>
-    <label>Yahoo proj me <input type="number" step="0.01" id="yp-me" style="width:100px" value="${S.yproj?.me ?? ""}"></label>
-    <label>Yahoo proj opp <input type="number" step="0.01" id="yp-opp" style="width:100px" value="${S.yproj?.opp ?? ""}"></label></div>
-  <div class="card"><h2>3 · Extras</h2>
+  <div class="card"><h2>2 · Extras</h2>
     <label><input type="checkbox" data-t="weather" ${S.t.weather?"checked":""}> Storm-on-travel-day flag</label>
     <label><input type="checkbox" data-t="milwaukee" ${S.t.milwaukee?"checked":""}> "Snowed in, nothing else to do" home bonus (+1%)</label>
     <label><input type="checkbox" data-t="astro" ${S.t.astro?"checked":""}> Astrology bonus <span class="tag fun">for fun, ±3% max</span></label>
     <p class="small mute">Astrology uses each player's birth date (sun sign only) against the day's planets. The Accuracy tab shows whether it actually helps.</p></div>
-  <div class="card"><h2>4 · Your data</h2>
+  <div class="card"><h2>3 · Your data</h2>
     <p class="small mute">Everything on this page is saved only in this browser. Nothing is sent anywhere. Use these to back up or move to another device.</p>
     <button class="ghost" id="exp">Download my settings</button> <label class="ghost" style="cursor:pointer">Load settings file <input type="file" id="imp" accept=".json" style="display:none"></label>
     <button class="ghost" id="wipe" style="border-color:var(--down);color:var(--down)">Clear everything</button></div>`;
 }
 
 function bindSet(){
-  document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; persist(); render(); });
-  document.querySelectorAll('[data-w]').forEach(i => i.onchange = () => { S.w[i.dataset.w] = parseFloat(i.value)||0; persist(); });
-  document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; persist();
+  document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; POOL = null; persist(); render(); });
+  document.querySelectorAll('[data-w]').forEach(i => i.onchange = () => { S.w[i.dataset.w] = parseFloat(i.value)||0; POOL = null; persist(); });
+  document.querySelectorAll('[data-t]').forEach(i => i.onchange = async () => { S.t[i.dataset.t] = i.checked; POOL = null; persist();
     if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
   document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
-  const addP = side => { const inp = document.getElementById("add-"+side); const pid = pidOf(inp.value);
-    if (!pid) { inp.style.borderColor = "var(--down)"; return; }
-    const n = D.logs[pid].n; if (!S[side].some(x => pidOf(x) === pid)) S[side].push(n); persist(); render(); };
-  document.querySelectorAll("[data-add]").forEach(bt => bt.onclick = () => addP(bt.dataset.add));
-  document.querySelectorAll("[id^=add-]").forEach(inp => inp.onkeydown = e => { if (e.key === "Enter") addP(inp.id.slice(4)); });
-  document.querySelectorAll("[data-rm]").forEach(x => x.onclick = e => { e.preventDefault(); const [side,i] = x.dataset.rm.split(":"); S[side].splice(+i,1); persist(); render(); });
-  document.querySelectorAll("[data-clear]").forEach(x => x.onclick = () => { S.opp = []; S.score = null; S.yproj = null; persist(); render(); });
-  const num = id => { const v = document.getElementById(id).value; return v === "" ? null : parseFloat(v); };
-  ["sc-me","sc-opp","yp-me","yp-opp"].forEach(id => document.getElementById(id).onchange = () => {
-    const a = num("sc-me"), b = num("sc-opp"), c = num("yp-me"), d = num("yp-opp");
-    S.score = (a!=null||b!=null) ? {me:a, opp:b} : null; S.yproj = (c!=null||d!=null) ? {me:c, opp:d} : null; persist(); });
   document.getElementById("exp").onclick = () => { const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); a.download = "courtside-settings.json"; a.click(); };
   document.getElementById("imp").onchange = async e => { try { const o = JSON.parse(await e.target.files[0].text()); S = Object.assign({...DEFAULTS}, o); persist(); render(); } catch { alert("That file didn't look right."); } };
@@ -562,8 +669,10 @@ function render(){
   nav();
   const m = document.getElementById("main");
   try {
-    m.innerHTML = DETAIL ? viewDetail(DETAIL) : {match:viewMatch, team:viewTeam, trends:viewTrends, news:viewNews, acc:viewAcc, set:viewSet}[TAB]();
+    m.innerHTML = DETAIL ? `<div class="card" style="padding:8px 14px">${onTeam(DETAIL)?`<button class="addbtn on" data-toggle="${DETAIL}">✓</button> On your team`:`<button class="addbtn" data-toggle="${DETAIL}">+</button> Add to my team`} ${availTag(DETAIL)}</div>` + viewDetail(DETAIL)
+      : {home:viewHome, players:viewPlayers, match:viewMatch, team:viewTeam, trends:viewTrends, news:viewNews, acc:viewAcc, set:viewSet}[TAB]();
     if (TAB === "set" && !DETAIL) bindSet();
+    if (TAB === "players" && !DETAIL) renderPlayerList();
   } catch (e) { m.innerHTML = `<div class="card down">Something went wrong: ${esc(e.message)}</div>`; console.error(e); }
 }
 
