@@ -105,6 +105,14 @@ html{background:var(--bg)}
 .pboxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:6px 0 14px}
 .pbox{background:#0B1324;border:1px solid var(--line);border-radius:8px;padding:10px 12px}.pl{font:600 10px/1 Inter,system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 .pv{font:500 24px/1.2 var(--serif);color:#F2E7D0;margin-top:6px}.ps{font-size:11px;color:var(--mute)}
+.mv{display:grid;grid-template-columns:1fr 70px 1fr;gap:10px;align-items:stretch;background:linear-gradient(180deg,#101A2E,#0E1627);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+@media(max-width:760px){.mv{grid-template-columns:1fr}.mv-arrow{transform:rotate(90deg)}}
+.mv-side{border-radius:10px;padding:12px;background:#0B1324;border:1px solid var(--line)}.mv-drop{border-left:3px solid var(--down)}.mv-add{border-left:3px solid var(--up)}
+.mv-k{font:700 10px/1 Inter,system-ui;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);margin-bottom:8px}.mv-add .mv-k{color:var(--up)}.mv-drop .mv-k{color:var(--down)}
+.mv-n{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--mute)}.mv-n b{color:var(--ink)}
+.mv-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;color:var(--acc)}.mv-gain{font:600 12px Inter,system-ui;color:var(--up)}
+.mv-why{grid-column:1/-1;margin:4px 0 0;padding-left:18px;color:#C9D3E6;font-size:13px;line-height:1.6}
+.mv-act{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -424,7 +432,7 @@ function parseYahoo(text, html){
 }
 
 // ---------- views ----------
-const TABS = [["home","Home"],["team","My team"],["players","Players"],["match","Matchup"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
+const TABS = [["home","Home"],["team","My team"],["players","Players"],["match","Matchup"],["trends","Trends"],["moves","Moves"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
 let TAB = "home", DETAIL = null;
 const PF = {q:"", pos:"all", av:"all", sort:"hot", n:40, hz:"week"};
 function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}${k==="team"&&S.mine.length?`<span class="cnt">${S.mine.length}</span>`:""}</button>`).join(""); }
@@ -434,7 +442,11 @@ document.addEventListener("click", e => {
   const t = e.target.closest("[data-tab]"); if (t) { TAB = t.dataset.tab; DETAIL = null; render(); window.scrollTo(0,0); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
   const dr = e.target.closest("[data-drop]"); if (dr) { dropPlayer(dr.dataset.drop); return; }
-  if (e.target.id === "undo") { if (LAST_DROP) { S.mine.splice(LAST_DROP.i, 0, LAST_DROP.n); S.slot = S.slot || {}; S.slot[LAST_DROP.pid] = LAST_DROP.slot; persist(); POOL = null; LAST_DROP = null; toast(""); render(); } return; }
+  if (e.target.id === "undo") { if (LAST_DROP) { if (LAST_DROP.added) { S.mine = S.mine.filter(n => pidOf(n) !== LAST_DROP.added); if (S.slot) delete S.slot[LAST_DROP.added]; } S.mine.splice(LAST_DROP.i, 0, LAST_DROP.n); S.slot = S.slot || {}; S.slot[LAST_DROP.pid] = LAST_DROP.slot; persist(); POOL = null; LAST_DROP = null; toast(""); render(); } return; }
+  if (e.target.id === "mvref") { e.preventDefault(); getMoves(true); render(); return; }
+  const sw = e.target.closest("[data-swap]"); if (sw) { const [d,a] = sw.dataset.swap.split(":"); const i = S.mine.findIndex(n => pidOf(n) === d);
+    if (i >= 0) { const slot = (S.slot||{})[d]; LAST_DROP = {pid:d, n:S.mine[i], i, slot}; S.mine.splice(i, 1, D.logs[a].n); if (S.slot) { delete S.slot[d]; if (slot != null && canPlay(a, slot === "BN" ? "BN" : SLOT_CFG[slot])) S.slot[a] = slot; }
+      persist(); POOL = null; render(); toast(`Swapped in <b>${esc(D.logs[a].n)}</b> for ${esc(LAST_DROP.n)} <button id="undo">Undo</button>`); LAST_DROP.added = a; } return; }
   const dz = e.target.closest("[data-dhz]"); if (dz) { DHZ = dz.dataset.dhz; render(); return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
@@ -857,6 +869,71 @@ function dropPlayer(pid){
   S.mine.splice(i, 1); if (S.slot) delete S.slot[pid]; persist(); POOL = null; render();
   toast(`Dropped <b>${esc(LAST_DROP.n)}</b> <button id="undo">Undo</button>`);
 }
+
+// ---------- Moves: light, for-fun suggestions; refresh every 4 days (or when roster changes) ----------
+const MOVES_KEY = "courtside.moves.v2", MOVES_DAYS = 4;
+function moveValue(r7, rR){ return r7.rest + 2 * rR.fpg; }  // next-7-days points + weight on per-game quality
+function buildMoves(){
+  const P7 = pool("7d"), byP7 = Object.fromEntries(P7.map(r => [r.pid, r]));
+  const PR = pool("ros"), byPR = Object.fromEntries(PR.map(r => [r.pid, r]));
+  const mine = S.mine.map(pidOf).filter(pid => byP7[pid]);
+  const isOut = r => (r.inj?.s || "").toLowerCase() === "out";
+  const val = pid => moveValue(byP7[pid], byPR[pid] || byP7[pid]);
+  const free = P7.filter(r => !mine.includes(r.pid) && r.av.k === "open" && dayDiff(r.last, TODAY) <= 10 && !isOut(r) && r.fpg > 0);
+  const swaps = [], used = new Set();
+  // never suggest dropping stars (85%+ rostered) or injured players with a known return date (stash those)
+  const droppable = mine.filter(pid => { const r = byP7[pid]; return (r.av.pct ?? 0) < 85 && !(isOut(r) && r.inj?.r); });
+  const weakest = droppable.sort((a,b) => val(a) - val(b)).slice(0, 4);
+  for (const pid of weakest) {
+    const me = byP7[pid], my = eligOf(pid);
+    const fits = free.filter(c => !used.has(c.pid) && eligOf(c.pid).some(x => my.includes(x)) && val(c.pid) > val(pid) * 1.08)
+      .sort((a,b) => val(b.pid) - val(a.pid));
+    const c = fits[0]; if (!c) continue; used.add(c.pid);
+    const why = [];
+    if (c.rest > me.rest) why.push(`+${fmt(c.rest - me.rest,0)} projected points over the next 7 days (${c.gl} games vs ${me.gl})`);
+    if (c.fpg > me.fpg) why.push(`Better per game: ${fmt(c.fpg)} vs ${fmt(me.fpg)} fantasy points`);
+    if (c.w7 && c.w30 && c.w7.min > c.w30.min + 2) why.push(`His minutes are climbing (${fmt(c.w30.min,0)} → ${fmt(c.w7.min,0)})`);
+    if (isOut(me)) why.push(`${me.n.split(" ").slice(-1)[0]} is out right now`);
+    else if (me.w7 && me.w30 && me.w7.min < me.w30.min - 2) why.push(`${me.n.split(" ").slice(-1)[0]}'s minutes are slipping (${fmt(me.w30.min,0)} → ${fmt(me.w7.min,0)})`);
+    why.push(`Same role: both ${eligOf(c.pid).filter(x => my.includes(x)).join("/")} · rostered in ${c.av.pct}% of leagues`);
+    swaps.push({drop:pid, add:c.pid, gain: val(c.pid) - val(pid), why});
+  }
+  const ideas = [];
+  const stream = free.filter(c => !used.has(c.pid)).sort((a,b) => b.gl - a.gl || b.rest - a.rest)[0];
+  if (stream) ideas.push({ic:"📅", kick:"Streamer", pid:stream.pid, hl:`${stream.n}: ${stream.gl} games in 7 days`, why:`Lots of games, ~${fmt(stream.rest,0)} projected points, ${stream.av.pct}% rostered. A good short-term plug-in if you're chasing volume.`});
+  const hot = mine.map(pid => byP7[pid]).filter(r => r.w7?.n >= 2 && r.w30 && r.w7.fp > r.w30.fp * 1.25).sort((a,b) => b.w7.fp/b.w30.fp - a.w7.fp/a.w30.fp)[0];
+  if (hot) ideas.push({ic:"💰", kick:"Sell high?", pid:hot.pid, hl:`${hot.n} is on a heater`, why:`${fmt(hot.w7.fp,0)} FP/game over the last week vs ${fmt(hot.w30.fp,0)} over the month. If a leaguemate is buying, his trade value may never be higher.`});
+  const cold = mine.map(pid => byP7[pid]).filter(r => r.w7?.n >= 2 && r.w30 && r.w7.fp < r.w30.fp * 0.8 && r.w7.min >= r.w30.min - 2).sort((a,b) => a.w7.fp/a.w30.fp - b.w7.fp/b.w30.fp)[0];
+  if (cold) ideas.push({ic:"🧊", kick:"Hold steady", pid:cold.pid, hl:`Don't panic on ${cold.n}`, why:`Production dipped (${fmt(cold.w7.fp,0)} vs ${fmt(cold.w30.fp,0)} FP/game) but his minutes held (${fmt(cold.w7.min,0)}). Slumps with steady minutes usually bounce back.`});
+  const rising = free.filter(c => !used.has(c.pid) && c.w7?.n >= 2 && c.w30 && c.w7.min > c.w30.min + 5).sort((a,b) => (b.w7.min-b.w30.min) - (a.w7.min-a.w30.min))[0];
+  if (rising) ideas.push({ic:"👀", kick:"Watch list", pid:rising.pid, hl:`Keep an eye on ${rising.n}`, why:`Minutes jumped ${fmt(rising.w30.min,0)} → ${fmt(rising.w7.min,0)} and he's only ${rising.av.pct}% rostered. Not a must-add yet, but roles like this can stick.`});
+  const out = mine.map(pid => byP7[pid]).filter(isOut)[0];
+  if (out && out.inj?.r) ideas.push({ic:"🩹", kick:"Injury plan", pid:out.pid, hl:`${out.n} back around ${dateOf(out.inj.r.replace(/-/g,"")).toLocaleDateString(undefined,{month:"short",day:"numeric"})}`, why:`If you have an open IL spot, park him there and use the roster spot on a short-term streamer instead of dropping him.`});
+  return {at: TODAY, sig: S.mine.map(pidOf).sort().join(","), swaps, ideas};
+}
+function getMoves(force){
+  let m = null; try { m = JSON.parse(localStorage.getItem(MOVES_KEY) || "null"); } catch {}
+  const sig = S.mine.map(pidOf).sort().join(",");
+  if (force || !m || m.sig !== sig || dayDiff(m.at, TODAY) >= MOVES_DAYS) { m = buildMoves(); try { localStorage.setItem(MOVES_KEY, JSON.stringify(m)); } catch {} }
+  return m;
+}
+function viewMoves(){
+  if (!S.mine.length) return `<div class="card">Add your team first and Courtside will suggest some moves. <button class="act" data-tab="players">Find players</button></div>`;
+  const m = getMoves(false), next = addDays(m.at, MOVES_DAYS);
+  const fmtD = k => dateOf(k).toLocaleDateString(undefined, {month:"short", day:"numeric"});
+  const side = (pid, kind) => { const p = D.logs[pid]; if (!p) return ""; const f = forecastPlayer(p.n, HZ["7d"].end());
+    return `<div class="mv-side mv-${kind}"><div class="mv-k">${kind==="drop"?"Drop":"Add"}</div><div class="pcell">${avatar(pid)}<div>${nameLink(pid, p.n)} ${injTag(f.inj)}<div class="sub">${p.t} – ${esc(eligOf(pid).join(","))}</div></div></div>
+      <div class="mv-n"><span><b>${fmt(f.base?.fpg||0)}</b> FP/g</span><span><b>${f.games.length}</b> games · 7d</span><span>${availTag(pid)}</span></div></div>`; };
+  const swaps = m.swaps.filter(x => onTeam(x.drop) && !onTeam(x.add));
+  return `<div class="sect"><h2>Suggested moves</h2><span class="mute small">Updated ${fmtD(m.at)} · next refresh ${fmtD(next)} · <a href="#" id="mvref" style="color:var(--acc)">refresh now</a></span></div>
+  ${swaps.length ? swaps.map(x => `<div class="mv">${side(x.drop,"drop")}<div class="mv-arrow">→<div class="mv-gain">+${fmt(x.gain,0)}</div></div>${side(x.add,"add")}
+     <ul class="mv-why">${x.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+     <div class="mv-act"><button class="act" data-swap="${x.drop}:${x.add}">Make this move in Courtside</button><span class="small mute">Then do the same on Yahoo — Courtside can't change your real league.</span></div></div>`).join("")
+    : `<div class="card mute">No clear upgrades right now — your weakest spots are already better than the likely-available options. Nice roster.</div>`}
+  ${m.ideas.length ? `<div class="sect"><h2>Other ideas</h2></div><div class="tiles">${m.ideas.map(x => `<div class="tile" data-pid="${x.pid}" style="--c1:#1A2236;--c2:#C9A86A"><span class="kick">${x.kick}</span><div class="hl" style="font-size:18px">${esc(x.hl)}</div><div class="why">${esc(x.why)}</div><div class="meta">${avatar(x.pid)}${onTeam(x.pid)?'<span class="tag">your player</span>':availTag(x.pid)}</div><div class="bg-ic">${x.ic}</div></div>`).join("")}</div>` : ""}
+  <p class="small mute" style="margin-top:14px">Just for fun. Suggestions compare your lowest-value players (next 7 days + points per game) with likely-available players (under 50% rostered) who can play the same position. They refresh every ${MOVES_DAYS} days, or right away when your roster changes.</p>`;
+}
+
 function viewTeam(){
   if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p>Add players one by one, or let Courtside read them from a screenshot.</p><p><button class="act" data-tab="players">Add players</button></p></div>${snapCard("mine")}`;
   const L = lineup(); const per = S.period || "today";
@@ -1086,7 +1163,7 @@ function render(){
   const m = document.getElementById("main");
   try {
     m.innerHTML = DETAIL ? `<div class="card" style="padding:8px 14px">${onTeam(DETAIL)?`<button class="addbtn on" data-toggle="${DETAIL}">✓</button> On your team`:`<button class="addbtn" data-toggle="${DETAIL}">+</button> Add to my team`} ${availTag(DETAIL)}</div>` + viewDetail(DETAIL)
-      : {home:viewHome, players:viewPlayers, match:viewMatch, team:viewTeam, trends:viewTrends, news:viewNews, acc:viewAcc, set:viewSet}[TAB]();
+      : {home:viewHome, moves:viewMoves, players:viewPlayers, match:viewMatch, team:viewTeam, trends:viewTrends, news:viewNews, acc:viewAcc, set:viewSet}[TAB]();
     if (TAB === "set" && !DETAIL) bindSet();
     if (TAB === "players" && !DETAIL) renderPlayerList();
   } catch (e) { m.innerHTML = `<div class="card down">Something went wrong: ${esc(e.message)}</div>`; console.error(e); }
