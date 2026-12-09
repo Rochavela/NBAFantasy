@@ -150,18 +150,31 @@ def injuries():
     return out
 
 
-def news(old):
+def news(old, logs):
+    """ESPN API news (has player tags) + headlines from many outlets' public feeds."""
+    import news_sources
+    out = []
     js = get(f"{SITE}/news", limit=60) or {}
-    seen = {n["u"] for n in old}
     for a in js.get("articles", []):
         url = ((a.get("links") or {}).get("web") or {}).get("href", "")
-        if not url or url in seen:
+        if not url:
             continue
         names = [c.get("description") for c in a.get("categories", []) if c.get("type") == "athlete"]
-        old.append({"h": a.get("headline"), "s": a.get("description", ""),
-                    "p": a.get("published"), "u": url, "a": [n for n in names if n]})
-    old.sort(key=lambda n: n.get("p") or "", reverse=True)
-    return old[:200]
+        out.append({"h": a.get("headline"), "s": news_sources._clean(a.get("description", "")),
+                    "p": a.get("published"), "u": url, "a": [n for n in names if n], "src": "ESPN"})
+    players = {p["n"] for p in logs.values() if len(p["g"]) >= 3 and p.get("n")}
+    arts, diag = news_sources.collect(S, players)
+    out += arts
+    # de-duplicate the same story within an outlet; keep newest first
+    seen, final = set(), []
+    for n in sorted(out, key=lambda n: n.get("p") or "", reverse=True):
+        key = (n.get("src"), re.sub(r"[^a-z0-9]", "", (n.get("h") or "").lower())[:70])
+        if key in seen:
+            continue
+        seen.add(key)
+        final.append(n)
+    save("sources.json", {"updated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "sources": diag})
+    return final[:450]
 
 
 # ---------- bios (birthdate) + career ----------
@@ -258,7 +271,7 @@ def main():
     save("games.json", games)
     save("logs.json", logs)
     save("injuries.json", injuries())
-    save("news.json", news(load("news.json", [])))
+    save("news.json", news(load("news.json", []), logs))
     bio, career = load("bio.json", {}), load("career.json", {})
     bios_and_career(logs, bio, career)
     save("bio.json", bio)
