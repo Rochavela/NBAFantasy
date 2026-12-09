@@ -70,6 +70,26 @@ tr.bench td{background:rgba(255,255,255,.018)}tr.empty td{color:var(--mute);font
 td.dim{color:var(--mute)}
 .roster td:nth-child(2),.roster th:nth-child(2){text-align:left}
 html{background:var(--bg)}
+
+/* news */
+.sect{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px}.sect h2{font:500 19px/1.2 var(--serif);color:#F2E7D0;margin:0}
+.ngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-bottom:8px}
+.ncard{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:var(--ink);background:linear-gradient(180deg,#111C31,#0E1627);border:1px solid var(--line);border-top:3px solid var(--nc);border-radius:10px;padding:14px 16px;min-height:150px;transition:transform .15s,border-color .15s,box-shadow .15s}
+.ncard:hover{transform:translateY(-2px);border-color:var(--nc);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.ncard.mine{background:linear-gradient(180deg,#1A2236,#121A2C);box-shadow:0 0 0 1px rgba(201,168,106,.35)}
+.nk{display:flex;justify-content:space-between;font:700 10px/1 Inter,"Segoe UI",system-ui;letter-spacing:.16em;text-transform:uppercase;color:var(--nc)}
+.nk .yours{color:var(--acc)}
+.nh{font:600 16px/1.3 var(--serif);color:#F2E7D0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ns{font-size:12.5px;color:var(--mute);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nf{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:11.5px}.nf .av{width:26px;height:26px;font-size:10px;margin-right:4px}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:8px}
+.icard{background:linear-gradient(180deg,#111C31,#0E1627);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:10px;padding:12px 14px;cursor:pointer}
+.icard.out{border-left-color:var(--down)}.icard:hover{border-color:#33456A}
+.ih{display:flex;align-items:center;gap:4px}.ih>div{flex:1}.ist{font:800 10.5px/1 Inter,system-ui;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:5px;background:#3A2F14;color:#F0C36B}
+.icard.out .ist{background:#3D1A1A;color:#FF9B95}
+.ib{font-size:12.5px;color:var(--mute);margin-top:8px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ir{font-size:12px;margin-top:6px;color:var(--ink)}
+.small-i .ib{-webkit-line-clamp:2}
 </style>
 </head>
 <body>
@@ -399,6 +419,8 @@ document.addEventListener("click", e => {
   const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
+  const nf = e.target.closest("[data-nf]"); if (nf) { NF.cat = nf.dataset.nf; NF.n = 18; render(); return; }
+  if (e.target.id === "nmore") { NF.n += 18; render(); return; }
   if (e.target.id === "more") { PF.n += 40; renderPlayerList(); return; }
   const rm = e.target.closest("[data-rm]"); if (rm) { e.preventDefault(); const [side,i] = rm.dataset.rm.split(":"); S[side].splice(+i,1); persist(); render(); return; }
   const ad = e.target.closest("[data-add]"); if (ad) { addTo(ad.dataset.add); return; }
@@ -768,16 +790,51 @@ function viewDetail(pid){
     ${news.length?`<div class="card"><h2>News</h2>${news.map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a><br><span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("")}</div>`:""}`;
 }
 
+const NEWS_CATS = [
+  ["injury","Injury", "#E5605C", /injur|knee|ankle|hamstring|back |calf|groin|concussion|surgery|sidelined|exit|out for|return|status|questionable|day-to-day|illness/i],
+  ["move","Roster move", "#B48CFF", /trade|sign|waive|release|contract|extension|deal|g league|two-way|acquire|buyout/i],
+  ["recap","Game recap", "#3DBE8B", /beat|drops|scores|steamroll|rout|win|wins|loss|lose|highlights|top moments|takeaways|advance|rally|edge|comeback|improve to|take down|clutch/i],
+  ["preview","Preview", "#6FA8FF", /visits|hosts|faces|take on|aims|look to|preview|tonight/i],
+  ["rank","Rankings & odds", "#C9A86A", /rank|odds|power|mvp|25 under|ladder|tiers|predict|best|worst/i],
+];
+function newsCat(n){ const t = (n.h||"") + " " + (n.s||""); for (const c of NEWS_CATS) if (c[3].test(n.h||"")) return c; for (const c of NEWS_CATS) if (c[3].test(t)) return c; return ["other","League","#8A96AE",null]; }
+function ago(iso){ if (!iso) return ""; const m = (Date.now() - new Date(iso)) / 6e4;
+  return m < 60 ? `${Math.max(1,Math.round(m))}m ago` : m < 1440 ? `${Math.round(m/60)}h ago` : `${Math.round(m/1440)}d ago`; }
+const NF = {cat:"all", n:18};
+function newsCard(n, mineSet){
+  const [k,label,color] = newsCat(n);
+  const pids = (n.a||[]).map(pidOf).filter(Boolean);
+  const mineHit = (n.a||[]).some(a => mineSet.has(norm(a)));
+  return `<a class="ncard ${mineHit?"mine":""}" href="${esc(n.u)}" target="_blank" rel="noopener" style="--nc:${color}">
+    <div class="nk"><span>${label}</span>${mineHit?'<span class="yours">Your player</span>':""}</div>
+    <div class="nh">${esc(n.h)}</div>${n.s && n.s !== n.h ? `<div class="ns">${esc(n.s)}</div>` : ""}
+    <div class="nf"><span>${pids.slice(0,3).map(avatar).join("")}</span><span class="mute">${ago(n.p)}</span></div></a>`;
+}
+function injCard(i, mine){
+  const pid = pidOf(i.n), out = (i.s||"").toLowerCase() === "out";
+  return `<div class="icard ${out?"out":"q"}"${pid?` data-pid="${pid}"`:""}><div class="ih">${pid?avatar(pid):""}<div><b>${esc(i.n)}</b><div class="sub">${esc(i.t||"")}${mine?"":" · opponent"}</div></div>
+    <span class="ist">${esc(i.f || i.s)}</span></div><div class="ib">${esc(i.x || "")}${i.x&&i.c?" — ":""}${esc(i.c || "")}</div>${i.r?`<div class="ir">Est. return <b>${dateOf(i.r.replace(/-/g,"")).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</b></div>`:""}</div>`;
+}
 function viewNews(){
-  const names = new Set([...S.mine, ...S.opp].map(norm));
-  const mineSet = new Set(S.mine.map(norm));
-  const inj = (D.injuries||[]).filter(i => names.has(norm(i.n)));
-  const rel = (D.news||[]).filter(n => (n.a||[]).some(a => names.has(norm(a))));
-  return `<div class="card"><h2>Injury report — your matchup</h2>${inj.length ? `<table><tr><th>Player</th><th>Status</th><th style="text-align:left">Note</th></tr>
-    ${inj.map(i => `<tr><td>${esc(i.n)} ${mineSet.has(norm(i.n))?"":'<span class="tag">opp</span>'}</td><td>${injTag(i)}</td><td class="small" style="text-align:left;white-space:normal">${esc(i.c)} ${i.r?`<span class="mute">(ret. ${esc(i.r)})</span>`:""}</td></tr>`).join("")}</table>` : `<p class="mute">No one in your matchup is on the report.</p>`}
-    <p class="small mute">Source: ESPN's public injury feed, refreshed with every scraper run.</p></div>
-    <div class="card"><h2>News about your matchup</h2>${rel.length ? rel.slice(0,20).map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a> <span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("") : `<p class="mute">Nothing tagged to your players right now.</p>`}</div>
-    <div class="card"><h2>All recent NBA news</h2>${(D.news||[]).slice(0,25).map(n=>`<p class="small"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.h)}</a> <span class="mute">${esc((n.p||"").slice(0,10))}</span></p>`).join("")}</div>`;
+  const mineSet = new Set(S.mine.map(norm)), all = new Set([...S.mine, ...S.opp].map(norm));
+  const inj = (D.injuries||[]).filter(i => all.has(norm(i.n)));
+  const big = (D.injuries||[]).filter(i => !all.has(norm(i.n)) && (() => { const pid = pidOf(i.n); return pid && (ownOf(pid)?.[0] || 0) >= 60; })())
+    .sort((a,b) => (ownOf(pidOf(b.n))?.[0]||0) - (ownOf(pidOf(a.n))?.[0]||0)).slice(0,8);
+  const news = (D.news||[]);
+  const yours = news.filter(n => (n.a||[]).some(a => all.has(norm(a)))).slice(0,6);
+  const counts = {}; news.forEach(n => { const k = newsCat(n)[0]; counts[k] = (counts[k]||0) + 1; });
+  const list = news.filter(n => NF.cat === "all" || newsCat(n)[0] === NF.cat);
+  const chip = (v,l) => `<button class="chip ${NF.cat===v?"on":""}" data-nf="${v}">${l}${v!=="all"&&counts[v]?` <span class="mute">${counts[v]}</span>`:""}</button>`;
+  return `
+  <div class="sect"><h2>Your injury watch</h2><span class="mute small">${inj.length ? `${inj.length} player${inj.length>1?"s":""} in your matchup` : ""}</span></div>
+  ${inj.length ? `<div class="igrid">${inj.map(i => injCard(i, mineSet.has(norm(i.n)))).join("")}</div>` : `<div class="card mute">No one on your team${S.opp.length?" or your opponent's":""} is on the injury report. 🎉</div>`}
+  ${yours.length ? `<div class="sect"><h2>About your players</h2></div><div class="ngrid">${yours.map(n => newsCard(n, mineSet)).join("")}</div>` : ""}
+  <div class="sect"><h2>League headlines</h2></div>
+  <div class="chips">${chip("all","All")}${NEWS_CATS.map(c => chip(c[0], c[1])).join("")}${chip("other","League")}</div>
+  <div class="ngrid">${list.slice(0, NF.n).map(n => newsCard(n, mineSet)).join("")}</div>
+  ${list.length > NF.n ? `<p style="text-align:center"><button class="ghost" id="nmore">Show more headlines</button></p>` : ""}
+  ${big.length ? `<div class="sect"><h2>Big names on the injury report</h2><span class="mute small">Rostered in 60%+ of leagues</span></div><div class="igrid small-i">${big.map(i => injCard(i, false).replace(" · opponent","")).join("")}</div>` : ""}
+  <p class="small mute">Headlines and injuries from ESPN's public feeds, refreshed with every data update. Tap a headline to read it on ESPN.</p>`;
 }
 
 function viewAcc(){
