@@ -1038,6 +1038,8 @@ function viewTeam(){
 }
 
 let TF = "all";
+// Big-swing thresholds (tune here): up 100%+ (doubled) or down 80%+.
+const SWING_UP = 1.0, SWING_DOWN = -0.8;
 function spark(vals, w = 150, h = 34){
   if (vals.length < 2) return "";
   const mx = Math.max(...vals, 1), mn = Math.min(...vals, 0), sx = w / (vals.length - 1), y = v => h - 3 - (v - mn) / (mx - mn || 1) * (h - 6);
@@ -1055,7 +1057,7 @@ function playerTrend(pid){
   const rows = TREND_STATS.map(([k,l,minAbs]) => {
     const a = w7 ? w7[k] : null, b = w30[k];
     const pct = (a != null && b > 0) ? (a - b) / b : (a != null && b === 0 && a > 0 ? 1 : null);
-    const big = pct != null && Math.abs(pct) >= 0.33 && Math.abs(a - b) >= minAbs;
+    const big = pct != null && Math.abs(a - b) >= minAbs && (pct >= SWING_UP || pct <= SWING_DOWN);
     const good = k === "to" ? pct < 0 : pct > 0;
     return {k, l, a, b, pct, big, good};
   });
@@ -1078,10 +1080,10 @@ function playerTrends(pids){
         <div class="l">${r.l}</div><div class="v">${r.a != null ? fmt(r.a) : "–"}</div><div class="d">${r.pct == null ? "&nbsp;" : `${r.pct > 0 ? "▲" : r.pct < 0 ? "▼" : "●"} ${Math.abs(Math.round(r.pct*100))}%`}</div></div>`).join("")}</div></div>`;
   };
   const chip = (v,l) => `<button class="chip ${TF===v?"on":""}" data-tf="${v}">${l}</button>`;
-  return `<div class="sect"><h2>Player trends</h2><span class="mute small">Last 5 games vs earlier this season · ${nBigP} player${nBigP===1?"":"s"} with a 33%+ swing</span></div>
-    <div class="chips">${chip("all","All my players")}${chip("big","Only big swings (33%+)")}</div>
+  return `<div class="sect"><h2>Player trends</h2><span class="mute small">Last 5 games vs earlier this season · ${nBigP} player${nBigP===1?"":"s"} with a big swing</span></div>
+    <div class="chips">${chip("all","All my players")}${chip("big","Only big swings")}</div>
     <div class="trgrid">${T.map(card).join("") || `<div class="card mute">No big swings right now.</div>`}</div>
-    <p class="small mute">Highlighted boxes moved 33% or more (green = good for you, red = bad; fewer turnovers counts as good). Tiny changes on small numbers, like 0.3 → 0.5 blocks, aren't highlighted. Uses each player's last 5 games so a quiet week (like the NBA Cup break) doesn't distort it.</p>`;
+    <p class="small mute">Highlighted boxes are big swings: up 100% or more (doubled) or down 80% or more. Green = good for you, red = bad; fewer turnovers counts as good. Tiny changes on small numbers, like 0.3 → 0.5 blocks, aren't highlighted. Uses each player's last 5 games so a quiet week (like the NBA Cup break) doesn't distort it.</p>`;
 }
 function viewTrends(){
   if (!S.mine.length) return `<div class="card">Add players to your team first. <button class="act" data-tab="players">Find players</button></div>`;
