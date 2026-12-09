@@ -213,6 +213,9 @@ def weather():
     return out
 
 
+PROJ_IDS = {"0", "1", "2", "3", "6", "11", "13", "14", "15", "16", "17", "40", "42"}
+
+
 def ownership():
     """% rostered across ESPN fantasy leagues (public, no key). Keyed by ESPN athlete id."""
     today = dt.date.today()
@@ -231,8 +234,13 @@ def ownership():
         rk = ((e.get("ratings") or {}).get("0") or {}).get("totalRanking")
         slots = pl.get("eligibleSlots") or []
         elig = [n for i, n in [(0, "PG"), (1, "SG"), (2, "SF"), (3, "PF"), (4, "C")] if i in slots]
+        proj = {}
+        for st in pl.get("stats") or []:
+            if st.get("statSourceId") == 1 and st.get("statSplitTypeId") == 0 and st.get("seasonId") == year:
+                av = st.get("averageStats") or {}
+                proj = {k: round(v, 2) for k, v in av.items() if k in PROJ_IDS}
         out[str(pl.get("id"))] = [round(pct, 1), round(o.get("percentChange") or 0, 2), rk, pl.get("fullName"),
-                                  round(o.get("percentStarted") or 0, 1), ",".join(elig)]
+                                  round(o.get("percentStarted") or 0, 1), ",".join(elig), proj]
     return out
 
 
