@@ -141,7 +141,20 @@ let S;
 try { S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORE) || "{}")); }
 catch { S = {...DEFAULTS}; }
 S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t);
-const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} try { navigator.storage?.persist?.(); } catch {} };
+// ---------- team link: the whole setup packed into the URL, so a bookmark or text restores it anywhere ----------
+const b64u = str => btoa(unescape(encodeURIComponent(str))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64u = s => decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/"))));
+function teamLink(){ const o = {}; for (const k of ["mode","w","slots","mine","opp","t","bg","slot"]) if (S[k] != null) o[k] = S[k];
+  return location.origin + location.pathname + "#team=" + b64u(JSON.stringify(o)); }
+function readTeamLink(){ const m = /^#team=([\w-]+)$/.exec(location.hash); if (!m) return;
+  let o; try { o = JSON.parse(unb64u(m[1])); } catch { alert("That team link looks incomplete. Try copying it again."); return; }
+  try { history.replaceState(null, "", location.pathname); } catch {}
+  if (!o || !Array.isArray(o.mine)) return;
+  const same = JSON.stringify(o.mine) === JSON.stringify(S.mine);
+  if (!same && S.mine.length && !confirm(`Load the team from this link (${o.mine.length} players)? It replaces the team saved on this device.`)) return;
+  S = Object.assign({...DEFAULTS}, S, o); S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t); persist(); }
+readTeamLink();
 
 // ---------- data ----------
 let D = {}; const NAME = {}; let LEAGUE_RATE = null;
@@ -935,7 +948,7 @@ function viewMoves(){
 }
 
 function viewTeam(){
-  if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p>Add players one by one, or let Courtside read them from a screenshot.</p><p><button class="act" data-tab="players">Add players</button></p></div>${snapCard("mine")}`;
+  if (!S.mine.length) return `<div class="card"><h2>Your roster is empty</h2><p>Add players one by one, or let Courtside read them from a screenshot.</p><p class="small mute">Had a team here before? Open your saved team link and it comes right back.</p><p><button class="act" data-tab="players">Add players</button></p></div>${snapCard("mine")}`;
   const L = lineup(); const per = S.period || "today";
   const pids = S.mine.map(pidOf).filter(Boolean);
   const occ = {}; for (const pid of pids) if (L[pid] !== "BN") occ[L[pid]] = pid;
@@ -1140,7 +1153,10 @@ function viewSet(){
     <p><label>My team background <select id="bg"><option value="auto" ${(S.bg||"auto")==="auto"?"selected":""}>Auto (changes with the season)</option>${Object.entries(THEMES).map(([k,t])=>`<option value="${k}" ${S.bg===k?"selected":""}>${t.name}</option>`).join("")}</select></label></p>
     <p class="small mute">Astrology uses each player's birth date (sun sign only) against the day's planets. The Accuracy tab shows whether it actually helps.</p></div>
   <div class="card"><h2>3 · Your data</h2>
-    <p class="small mute">Everything on this page is saved only in this browser. Nothing is sent anywhere. Use these to back up or move to another device.</p>
+    <p class="small mute">Everything on this page is saved only in this browser. Nothing is sent anywhere.</p>
+    <p><b>Team link</b> — the easiest backup. It packs your team and settings into one link. Bookmark it, save it in Notes, or text it to yourself; opening it restores everything on any phone or computer.</p>
+    <p><button id="tlink">Copy my team link</button> <span class="small mute" id="tlmsg"></span></p>
+    <p class="small mute">Or use a file:</p>
     <button class="ghost" id="exp">Download my settings</button> <label class="ghost" style="cursor:pointer">Load settings file <input type="file" id="imp" accept=".json" style="display:none"></label>
     <button class="ghost" id="wipe" style="border-color:var(--down);color:var(--down)">Clear everything</button></div>`;
 }
@@ -1152,6 +1168,9 @@ function bindSet(){
     if (i.dataset.t === "astro" && i.checked) { try { await loadAstro(); } catch { alert("Couldn't load the astronomy library — check your connection."); } } });
   document.getElementById("bg").onchange = e => { S.bg = e.target.value; persist(); };
   document.getElementById("slots").onchange = e => { S.slots = Math.max(1, parseInt(e.target.value)||10); persist(); };
+  document.getElementById("tlink").onclick = async () => { const u = teamLink(), msg = document.getElementById("tlmsg");
+    try { await navigator.clipboard.writeText(u); msg.textContent = "Copied. Paste it into Notes or a text to yourself."; }
+    catch { msg.innerHTML = `Copy this link: <input readonly value="${esc(u)}" style="width:100%" onclick="this.select()">`; } };
   document.getElementById("exp").onclick = () => { const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); a.download = "courtside-settings.json"; a.click(); };
   document.getElementById("imp").onchange = async e => { try { const o = JSON.parse(await e.target.files[0].text()); S = Object.assign({...DEFAULTS}, o); persist(); render(); } catch { alert("That file didn't look right."); } };
