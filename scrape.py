@@ -6,6 +6,7 @@ import requests
 SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 COMMON = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
 SEASON_START = dt.date(2026, 10, 20)
+SEASON_END = dt.date(2027, 4, 12)  # last day of the regular season (scan the full schedule)
 DATA = "data"
 S = requests.Session()
 S.headers["User-Agent"] = "courtside-personal-fantasy-tool/1.0"
@@ -66,7 +67,7 @@ def made_att(v):
 def scan_scoreboards(games):
     today = dt.datetime.utcnow().date()
     d = SEASON_START
-    end = today + dt.timedelta(days=9)
+    end = max(SEASON_END, today + dt.timedelta(days=9))
     while d <= end:
         key = d.strftime("%Y%m%d")
         # past days already fully final don't need re-scanning

@@ -102,6 +102,9 @@ html{background:var(--bg)}
 #toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 #toast button{margin-left:12px;background:var(--acc);color:#0A0F1C;border:0;border-radius:6px;padding:5px 10px;font-weight:700;cursor:pointer}
 .nsrc{color:#C9D3E6;font-weight:600}.srcbox{margin:-2px 0 10px}.srcbox summary{cursor:pointer;list-style:none}
+.pboxes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:6px 0 14px}
+.pbox{background:#0B1324;border:1px solid var(--line);border-radius:8px;padding:10px 12px}.pl{font:600 10px/1 Inter,system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.pv{font:500 24px/1.2 var(--serif);color:#F2E7D0;margin-top:6px}.ps{font-size:11px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -316,14 +319,15 @@ function astro(pid, dayKey){
 }
 
 // ---------- per-player rest-of-week forecast ----------
-function upcoming(team){
-  return (D.teamGames[team]||[]).filter(g => g.st === "pre" && g.sd >= TODAY && g.sd <= WEEK_END);
+const HZ = {week:{label:"This week", end:() => WEEK_END}, "7d":{label:"Next 7 days", end:() => addDays(TODAY, 6)}, ros:{label:"Rest of season", end:() => "29991231"}};
+function upcoming(team, end = WEEK_END){
+  return (D.teamGames[team]||[]).filter(g => g.st === "pre" && g.sd >= TODAY && g.sd <= end);
 }
-function forecastPlayer(name){
+function forecastPlayer(name, end = WEEK_END){
   const pid = pidOf(name); if (!pid) return {name, pid:null, games:[]};
   const p = D.logs[pid]; const base = project(p.g); const inj = injuryOf(p.n);
   const rip = ripple(pid, p.t);
-  const games = upcoming(p.t).map(g => {
+  const games = upcoming(p.t, end).map(g => {
     const ctx = gameContext(p.t, g); const h = healthFactor(inj, g.sd); const as = astro(pid, g.sd);
     const mins = base ? Math.max(0, base.mins + rip.add) : 0;
     const f = h * ctx.f;
@@ -422,7 +426,7 @@ function parseYahoo(text, html){
 // ---------- views ----------
 const TABS = [["home","Home"],["team","My team"],["players","Players"],["match","Matchup"],["trends","Trends"],["news","Injuries & news"],["acc","Accuracy"],["set","Settings"]];
 let TAB = "home", DETAIL = null;
-const PF = {q:"", pos:"all", av:"all", sort:"hot", n:40};
+const PF = {q:"", pos:"all", av:"all", sort:"hot", n:40, hz:"week"};
 function nav(){ document.getElementById("nav").innerHTML = TABS.map(([k,l]) => `<button class="${k===TAB?"on":""}" data-tab="${k}">${l}${k==="team"&&S.mine.length?`<span class="cnt">${S.mine.length}</span>`:""}</button>`).join(""); }
 const onTeam = pid => S.mine.some(n => pidOf(n) === pid);
 function toggleMine(pid){ const n = D.logs[pid].n; if (onTeam(pid)) S.mine = S.mine.filter(x => pidOf(x) !== pid); else S.mine.push(n); persist(); }
@@ -431,6 +435,7 @@ document.addEventListener("click", e => {
   const tg = e.target.closest("[data-toggle]"); if (tg) { toggleMine(tg.dataset.toggle); if (TAB==="players" && !DETAIL) { nav(); renderPlayerList(); } else render(); return; }
   const dr = e.target.closest("[data-drop]"); if (dr) { dropPlayer(dr.dataset.drop); return; }
   if (e.target.id === "undo") { if (LAST_DROP) { S.mine.splice(LAST_DROP.i, 0, LAST_DROP.n); S.slot = S.slot || {}; S.slot[LAST_DROP.pid] = LAST_DROP.slot; persist(); POOL = null; LAST_DROP = null; toast(""); render(); } return; }
+  const dz = e.target.closest("[data-dhz]"); if (dz) { DHZ = dz.dataset.dhz; render(); return; }
   const pd = e.target.closest("[data-period]"); if (pd) { S.period = pd.dataset.period; persist(); render(); return; }
   const ch = e.target.closest("[data-pf]"); if (ch) { const [k,v] = ch.dataset.pf.split(":"); PF[k] = v; PF.n = 40; render(); return; }
   const ns = e.target.closest("[data-nsrc]"); if (ns) { NF.src = ns.dataset.nsrc; NF.n = 18; render(); return; }
@@ -507,18 +512,19 @@ function themeStyle(){
 }
 
 // ---------- player pool (shared by Players tab + suggestions) ----------
-let POOL = null;
-function pool(){
-  if (POOL) return POOL;
-  POOL = [];
+let POOL = null, POOLS = {};
+function pool(hz = "week"){
+  if (!POOL) POOLS = {}; POOL = true;
+  if (POOLS[hz]) return POOLS[hz];
+  const out = POOLS[hz] = [];
   for (const [pid,p] of Object.entries(D.logs)) {
     if (!p.g.length) continue;
-    const w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), fc = forecastPlayer(p.n);
-    POOL.push({pid, n:p.n, t:p.t, pos:p.p||"", w7, w30, inj:fc.inj, rip:fc.rip, gl:fc.games.length,
+    const w7 = windowAvg(p.g,7), w30 = windowAvg(p.g,30), fc = forecastPlayer(p.n, HZ[hz].end());
+    out.push({pid, n:p.n, t:p.t, pos:p.p||"", w7, w30, inj:fc.inj, rip:fc.rip, gl:fc.games.length,
       rest: fc.games.reduce((a,g)=>a+g.fp,0), fpg: fc.base?.fpg || 0, mins: fc.base?.mins || 0,
       av: avail(pid), last: p.g[p.g.length-1][1]});
   }
-  return POOL;
+  return out;
 }
 const posMatch = (pos, f) => f === "all" || pos === f || (f === "G" && /G/.test(pos)) || (f === "F" && /F/.test(pos)) || (f === "C" && /C/.test(pos));
 
@@ -528,21 +534,22 @@ function viewPlayers(){
     <input id="q" placeholder="🔍 Search any NBA player or team (e.g. 'Sengun' or 'MIL')" value="${esc(PF.q)}" style="width:100%;font-size:16px;padding:10px">
     <div class="chips">${chip("pos","all","All positions")}${chip("pos","G","Guards")}${chip("pos","F","Forwards")}${chip("pos","C","Centers")}</div>
     <div class="chips">${chip("av","all","Everyone")}${chip("av","open","🟢 Likely available (<50%)")}${chip("av","maybe","🟡 Maybe (50–74%)")}${chip("av","taken","⚪ Taken (75%+)")}</div>
-    <div class="chips"><span class="mute small" style="align-self:center">Sort:</span>${chip("sort","value","Value left this week")}${chip("sort","fpg","FP/game")}${chip("sort","hot","🔥 Hottest (L7 vs L30)")}${chip("sort","min","Minutes rising")}${chip("sort","trend","Most added")}${chip("sort","own","% rostered")}</div>
+    <div class="chips"><span class="mute small" style="align-self:center">Sort:</span>${chip("sort","value","Value left")}${chip("sort","fpg","FP/game")}${chip("sort","hot","🔥 Hottest (L7 vs L30)")}${chip("sort","min","Minutes rising")}${chip("sort","trend","Most added")}${chip("sort","own","% rostered")}</div>
+    <div class="chips"><span class="mute small" style="align-self:center">Projection window:</span>${chip("hz","week","This week")}${chip("hz","7d","Next 7 days")}${chip("hz","ros","Rest of season")}</div>
     <p class="small mute">% rostered comes from ESPN's public fantasy data (share of ESPN leagues where the player is on a team). It's a good guide for Yahoo too, but check your own league before counting on someone.</p></div>
     <div class="card" id="plist"></div>`;
 }
 function renderPlayerList(){
   const el = document.getElementById("plist"); if (!el) return;
   const q = norm(PF.q);
-  let L = pool().filter(r => (!q || norm(r.n).includes(q) || norm(r.t) === q) && posMatch(r.pos, PF.pos) && (PF.av === "all" || r.av.k === PF.av));
+  let L = pool(PF.hz).filter(r => (!q || norm(r.n).includes(q) || norm(r.t) === q) && posMatch(r.pos, PF.pos) && (PF.av === "all" || r.av.k === PF.av));
   if (!q) L = L.filter(r => dayDiff(r.last, TODAY) <= 21);
   const hot = r => (r.w7 && r.w30 && r.w30.fp) ? r.w7.fp / r.w30.fp : 0, minUp = r => (r.w7 && r.w30) ? r.w7.min - r.w30.min : -99;
   const key = {value: r => r.rest, fpg: r => r.fpg, hot: r => (r.w7?.n >= 2 ? hot(r) : 0), min: r => (r.w7?.n >= 2 ? minUp(r) : -99), trend: r => r.av.chg || 0, own: r => r.av.pct ?? -1}[PF.sort];
   L.sort((a,b) => key(b) - key(a));
   const cats = S.mode !== "points";
   const cap = PF.sort === "hot" ? `<div class="hotcap">🔥 <b>Hottest right now</b><span class="mute"> — biggest jump in production, last 7 days vs last 30</span></div>` : "";
-  el.innerHTML = `${cap}<div class="scroll"><table><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>G left</th><th>${cats?"Proj MIN":"Value left"}</th></tr>
+  el.innerHTML = `${cap}<div class="scroll"><table><tr><th></th><th>Player</th><th>Tm</th><th>% rostered</th><th>MIN L7 / L30</th><th>${cats?"PTS":"FP"}/G L30</th><th>Games · ${HZ[PF.hz].label}</th><th>${cats?"Proj MIN":`Proj FP · ${HZ[PF.hz].label}`}</th></tr>
     ${L.slice(0, PF.n).map(r => `<tr><td><button class="addbtn ${onTeam(r.pid)?"on":""}" data-toggle="${r.pid}" title="${onTeam(r.pid)?"Remove from":"Add to"} my team">${onTeam(r.pid)?"✓":"+"}</button></td>
       <td>${nameLink(r.pid, r.n)} <span class="mute small">${esc(r.pos)}</span> ${injTag(r.inj)}</td><td>${r.t}</td>
       <td style="text-align:left">${availTag(r.pid)}${r.av.chg ? ` <span class="small ${r.av.chg>0?"up":"down"}">${r.av.chg>0?"+":""}${r.av.chg}</span>` : ""}</td>
@@ -861,7 +868,7 @@ function viewTeam(){
     const label = slotIdx === "BN" ? "BN" : SLOT_CFG[slotIdx];
     if (!pid) return `<tr class="empty"><td><span class="pill" style="display:inline-block">${label}</span></td><td colspan="14">(Empty)</td></tr>`;
     const p = D.logs[pid], o = ownOf(pid), st = periodStats(pid), inj = injuryOf(p.n);
-    const fc = forecastPlayer(p.n), proj = fc.games.length ? fc.games[0].fp : 0;
+    const fc = forecastPlayer(p.n, HZ["7d"].end()), proj = fc.games.length ? fc.games[0].fp : 0;
     let show = st, pj = false;
     if (!st && per === "today") { const x = nextProj(pid); if (x) { show = x; pj = true; } }
     const pjAttr = pj ? ` class="pj" title="Projected for ${esc(show.day)} (${show.src}${injuryOf(p.n)?", adjusted for injury status":""})"` : "";
@@ -912,6 +919,29 @@ function viewTrends(){
     <p class="small mute">Sums each player's per-game average, so it reflects your current roster's form, not your past weekly results.</p></div>${drivers}`;
 }
 
+let DHZ = "7d";
+function projCard(p, pid){
+  const fc = forecastPlayer(p.n, HZ[DHZ].end()), G = fc.games;
+  const sum = k => G.reduce((a,g) => a + (g.stats[k]||0), 0), tFP = G.reduce((a,g) => a + g.fp, 0);
+  const mins = fc.base ? G.reduce((a,g) => a + Math.max(0, fc.base.mins + fc.rip.add) * g.h * g.ctx.f, 0) : 0;
+  const box = (l,v,sub) => `<div class="pbox"><div class="pl">${l}</div><div class="pv">${v}</div>${sub?`<div class="ps">${sub}</div>`:""}</div>`;
+  const tabs = Object.entries(HZ).map(([k,h]) => `<button class="chip ${DHZ===k?"on":""}" data-dhz="${k}">${h.label}</button>`).join("");
+  const b2b = G.filter(g => g.ctx.flags.includes("B2B")).length;
+  const boxes = `<div class="pboxes">${box("Games", G.length, b2b?`${b2b} back-to-back${b2b>1?"s":""}`:"")}${box("Proj fantasy pts", fmt(tFP,0), G.length?`${fmt(tFP/G.length)} per game`:"")}
+    ${box("Minutes", fmt(mins,0), G.length?`${fmt(mins/G.length)} per game`:"")}${box("PTS", fmt(sum("pts"),0))}${box("REB", fmt(sum("reb"),0))}${box("AST", fmt(sum("ast"),0))}${box("STL / BLK", `${fmt(sum("stl"),0)} / ${fmt(sum("blk"),0)}`)}${box("3PM", fmt(sum("tpm"),0))}</div>`;
+  let body = "";
+  if (!G.length) body = `<p class="mute">No games in this window.</p>`;
+  else if (DHZ !== "ros") body = `<div class="scroll"><table><tr><th>Date</th><th>Opp</th><th>Health</th><th>Proj FP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th style="text-align:left">Flags</th></tr>
+    ${G.map(g => `<tr><td>${dateOf(g.sd).toLocaleDateString(undefined,{weekday:"short", month:"short", day:"numeric"})}</td><td>${g.ctx.home?"vs":"@"} ${g.ctx.opp}</td><td>${Math.round(g.h*100)}%</td>
+      <td><b>${fmt(g.fp)}</b>${S.t.astro&&ASTRO?` <span class="mute small">(${fmt(g.fpAstro)}✦)</span>`:""}</td><td>${fmt(fc.base ? Math.max(0, fc.base.mins + fc.rip.add) * g.h * g.ctx.f : 0, 0)}</td>
+      <td>${fmt(g.stats.pts)}</td><td>${fmt(g.stats.reb)}</td><td>${fmt(g.stats.ast)}</td><td class="small mute" style="text-align:left">${esc(flagStr(g))}</td></tr>`).join("")}</table></div>`;
+  else { const byM = {}; for (const g of G) { const k = g.sd.slice(0,6); (byM[k] ||= {n:0, fp:0, b2b:0, away:0}); byM[k].n++; byM[k].fp += g.fp; if (g.ctx.flags.includes("B2B")) byM[k].b2b++; if (!g.ctx.home) byM[k].away++; }
+    const mx = Math.max(...Object.values(byM).map(m => m.fp), 1);
+    body = `<div class="scroll"><table><tr><th>Month</th><th>Games</th><th>Away</th><th>B2B</th><th>Proj FP</th><th style="text-align:left"></th></tr>
+    ${Object.entries(byM).map(([k,m]) => `<tr><td>${dateOf(k+"01").toLocaleDateString(undefined,{month:"long"})}</td><td>${m.n}</td><td>${m.away}</td><td>${m.b2b}</td><td><b>${fmt(m.fp,0)}</b></td><td style="text-align:left"><span class="bar" style="width:${m.fp/mx*220}px"></span></td></tr>`).join("")}</table></div>
+    <p class="small mute">Assumes he plays every remaining game at his current projected level, adjusted for his current injury status and for schedule strain (back-to-backs, travel). Real seasons include rest days and injuries, so treat this as a ceiling.</p>`; }
+  return `<div class="card"><h2>Projection</h2><div class="chips">${tabs}</div>${boxes}${body}</div>`;
+}
 function viewDetail(pid){
   const p = D.logs[pid]; if (!p) return "";
   const w = [["Last 7 days",windowAvg(p.g,7)],["Last 30 days",windowAvg(p.g,30)],["Season",windowAvg(p.g)]];
@@ -928,8 +958,7 @@ function viewDetail(pid){
     <p class="small">Model: <b>${fmt(proj?.mins)}</b> min/game${rip.add?` <span class="warn">(${rip.add>0?"+":""}${fmt(rip.add)} ripple)</span>`:""} → <b>${fmt(proj?.fpg)}</b> FP/game. ${rip.notes.map(esc).join("; ")}</p>
     <div class="scroll"><table><tr><th>Window</th><th>G</th>${cols.map(c=>`<th>${(CAT_LABEL[c]||c).toUpperCase()}</th>`).join("")}<th>FP</th></tr>
     ${w.map(([l,o]) => o ? `<tr><td>${l}</td><td>${o.n}</td>${cols.map(c=>`<td>${fmt(o[c], c.includes("%")?3:1)}</td>`).join("")}<td>${fmt(o.fp)}</td></tr>` : "").join("")}</table></div></div>
-    <div class="card"><h2>This week's games</h2>${fc.games.length ? `<table><tr><th>Date</th><th>Opp</th><th>Health</th><th>Proj FP</th><th style="text-align:left">Flags</th></tr>
-      ${fc.games.map(g => `<tr><td>${dateOf(g.sd).toLocaleDateString(undefined,{weekday:"short"})}</td><td>${g.ctx.home?"vs":"@"} ${g.ctx.opp}</td><td>${Math.round(g.h*100)}%</td><td>${fmt(g.fp)}${S.t.astro&&ASTRO?` <span class="mute small">(${fmt(g.fpAstro)}✦)</span>`:""}</td><td class="small mute" style="text-align:left">${esc(flagStr(g))}</td></tr>`).join("")}</table>` : `<p class="mute">No games left this week.</p>`}</div>
+    ${projCard(p, pid)}
     <div class="card"><h2>Career arc</h2>${carRows.length ? carRows.map(r => { const v = S.mode==="points"?r.fp:r.pts; return `<div class="small">${esc(r.yr)} <span class="bar" style="width:${v/maxV*260}px"></span> ${fmt(v)} ${S.mode==="points"?"FP":"PTS"}/g · ${fmt(r.min)} min · ${r.gp|0} gp</div>`; }).join("") : `<p class="mute small">Career data still loading in (fills over the first few scraper runs).</p>`}</div>
     <div class="card"><h2>Last 10 games</h2><div class="scroll"><table><tr><th>Date</th><th>Opp</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FP</th></tr>
     ${p.g.slice(-10).reverse().map(r => { const st = {}; STATS.forEach(s=>st[s]=r[K[s]]); return `<tr><td>${r[1].slice(4,6)}/${r[1].slice(6)}</td><td>${r[4]?"vs":"@"} ${r[3]}</td><td>${fmt(r[5],0)}</td><td>${r[6]}</td><td>${r[7]}</td><td>${r[8]}</td><td>${r[9]}</td><td>${r[10]}</td><td>${r[11]}</td><td>${fmt(fp(st))}</td></tr>`; }).join("")}</table></div></div>
