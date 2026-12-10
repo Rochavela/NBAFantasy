@@ -152,7 +152,7 @@ const DEFAULTS = {mode:"points", w:{...DEF_W}, slots:10, mine:[], opp:[], score:
 let S;
 try { S = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORE) || "{}")); }
 catch { S = {...DEFAULTS}; }
-S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t);
+S = Object.assign({...DEFAULTS}, cleanSettings(S)); S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t);
 const persist = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} try { navigator.storage?.persist?.(); } catch {} };
 // ---------- team link: the whole setup packed into the URL, so a bookmark or text restores it anywhere ----------
 const b64u = str => btoa(unescape(encodeURIComponent(str))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -165,7 +165,22 @@ function readTeamLink(){ const m = /^#team=([\w-]+)$/.exec(location.hash); if (!
   if (!o || !Array.isArray(o.mine)) return;
   const same = JSON.stringify(o.mine) === JSON.stringify(S.mine);
   if (!same && S.mine.length && !confirm(`Load the team from this link (${o.mine.length} players)? It replaces the team saved on this device.`)) return;
-  S = Object.assign({...DEFAULTS}, S, o); S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t); persist(); }
+  S = Object.assign({...DEFAULTS}, S, cleanSettings(o)); S.w = Object.assign({...DEF_W}, S.w); S.t = Object.assign({...DEFAULTS.t}, S.t); persist(); }
+// Only accept known settings with the right types from a link (a link can come from anyone).
+function cleanSettings(o){
+  const out = {}, num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+  const names = a => Array.isArray(a) ? a.filter(x => typeof x === "string").map(x => x.slice(0, 60)).slice(0, 40) : [];
+  if (["points","cat9","cat7"].includes(o.mode)) out.mode = o.mode;
+  if (o.w && typeof o.w === "object") { out.w = {}; for (const k of Object.keys(DEF_W)) { const n = num(o.w[k], -50, 50); if (n != null) out.w[k] = n; } }
+  const sl = num(o.slots, 1, 15); if (sl != null) out.slots = Math.round(sl);
+  out.mine = names(o.mine); out.opp = names(o.opp);
+  if (o.t && typeof o.t === "object") { out.t = {}; for (const k of ["weather","milwaukee","astro"]) if (typeof o.t[k] === "boolean") out.t[k] = o.t[k]; }
+  if (typeof o.bg === "string" && /^[a-z]{1,12}$/.test(o.bg)) out.bg = o.bg;
+  if (o.slot && typeof o.slot === "object") { out.slot = {}; for (const [k,v] of Object.entries(o.slot)) if (/^\d{1,10}$/.test(k) && (v === "BN" || (Number.isInteger(v) && v >= 0 && v < 20))) out.slot[k] = v; }
+  for (const k of ["score","yproj"]) if (o[k] && typeof o[k] === "object") out[k] = {me: num(o[k].me, -1e5, 1e5), opp: num(o[k].opp, -1e5, 1e5)};
+  if (["today","l7","l30","szn"].includes(o.period)) out.period = o.period;
+  return out;
+}
 readTeamLink();
 
 // ---------- data ----------
@@ -700,7 +715,7 @@ function viewMatch(){
       <div class="small mute">now ${fmt(cur.opp)} + ${fmt(b.total)} from ${b.games} games left</div></div>
       <div><div class="mute small">Yahoo's live projection</div><div class="big mute">${S.yproj ? fmt(S.yproj.me)+" / "+fmt(S.yproj.opp) : "optional, below"}</div>
       <div class="small mute">benchmark to beat</div></div></div>
-      ${astroLine}<p class="small mute">Assumes you start your best ${S.slots} players each day. ${S.score ? "Current score is the one you typed below." : "Current score is added up from box scores (assumes everyone who played was started); add Yahoo's exact score below if you want it precise."}</p></div>`;
+      ${astroLine}<p class="small mute">Assumes you start your best ${esc(S.slots)} players each day. ${S.score ? "Current score is the one you typed below." : "Current score is added up from box scores (assumes everyone who played was started); add Yahoo's exact score below if you want it precise."}</p></div>`;
   } else {
     const list = S.mode === "cat7" ? CATS7 : CATS9;
     const a = weekCats(me, S.t.astro && ASTRO), b = weekCats(op, S.t.astro && ASTRO);
@@ -725,10 +740,10 @@ function viewMatch(){
     <p><input list="allp" id="add-opp" placeholder="Type an opponent's player…" style="width:60%"> <button class="act" data-add="opp">Add</button> ${S.opp.length?`<button class="ghost" data-clear="opp">New week: clear</button>`:""}</p>
     ${op.length ? `<div class="scroll"><table>${head}${op.map(row).join("")}</table></div><p class="small">${S.opp.map((n,i)=>`${esc(n)} <a href="#" data-rm="opp:${i}" style="color:var(--down)">✕</a>`).join(" · ")}</p>` : `<p class="small mute">Optional. Add their players to get a head-to-head forecast.</p>`}</div>
     <details class="card"><summary class="mute">Have Yahoo's exact score? (optional)</summary><p class="small mute">Otherwise the score is added up from box scores, assuming everyone who played was started.</p>
-    <label>Me <input type="number" step="0.01" id="sc-me" style="width:100px" value="${S.score?.me ?? ""}"></label>
-    <label>Opponent <input type="number" step="0.01" id="sc-opp" style="width:100px" value="${S.score?.opp ?? ""}"></label>
-    <label>Yahoo proj me <input type="number" step="0.01" id="yp-me" style="width:100px" value="${S.yproj?.me ?? ""}"></label>
-    <label>Yahoo proj opp <input type="number" step="0.01" id="yp-opp" style="width:100px" value="${S.yproj?.opp ?? ""}"></label></details>`;
+    <label>Me <input type="number" step="0.01" id="sc-me" style="width:100px" value="${esc(S.score?.me ?? "")}"></label>
+    <label>Opponent <input type="number" step="0.01" id="sc-opp" style="width:100px" value="${esc(S.score?.opp ?? "")}"></label>
+    <label>Yahoo proj me <input type="number" step="0.01" id="yp-me" style="width:100px" value="${esc(S.yproj?.me ?? "")}"></label>
+    <label>Yahoo proj opp <input type="number" step="0.01" id="yp-opp" style="width:100px" value="${esc(S.yproj?.opp ?? "")}"></label></details>`;
   html += viewStreamers(new Set([...me,...op].map(p=>p.pid)));
   return html;
 }
@@ -1236,13 +1251,13 @@ function viewAcc(){
 }
 
 function viewSet(){
-  const w = Object.entries(S.w).map(([k,v]) => `<label>${k.toUpperCase()} <input type="number" step="0.1" style="width:70px" data-w="${k}" value="${v}"></label>`).join("");
+  const w = Object.entries(S.w).map(([k,v]) => `<label>${esc(k.toUpperCase())} <input type="number" step="0.1" style="width:70px" data-w="${esc(k)}" value="${esc(v)}"></label>`).join("");
   return `<div class="card"><h2>1 · League type</h2>
     <label><input type="radio" name="mode" value="points" ${S.mode==="points"?"checked":""}> Points</label>
     <label><input type="radio" name="mode" value="cat9" ${S.mode==="cat9"?"checked":""}> Categories (9-cat)</label>
     <label><input type="radio" name="mode" value="cat7" ${S.mode==="cat7"?"checked":""}> Categories (7-cat: no FT%, no TO)</label>
     <div ${S.mode!=="points"?'style="display:none"':""}><p class="small mute">Points per stat:</p>${w}</div>
-    <p><label>Starting slots per day <input type="number" id="slots" min="1" max="15" style="width:60px" value="${S.slots}"></label></p></div>
+    <p><label>Starting slots per day <input type="number" id="slots" min="1" max="15" style="width:60px" value="${esc(S.slots)}"></label></p></div>
   <div class="card"><h2>2 · Extras</h2>
     <label><input type="checkbox" data-t="weather" ${S.t.weather?"checked":""}> Storm-on-travel-day flag</label>
     <label><input type="checkbox" data-t="milwaukee" ${S.t.milwaukee?"checked":""}> "Snowed in, nothing else to do" home bonus (+1%)</label>
